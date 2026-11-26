@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" role="img" aria-labelledby="title description">
+<title id="title">Reader · NIKON Z 9</title>
+<desc id="description">Nikon Z 9 fixture: 19 date groups and five lenses, storage, shared copy destination and filename preview.</desc>
+<defs></defs>
+<style>text { font: 16px Menlo, Consolas, "Liberation Mono", monospace; white-space: pre; }
+.heavy { font-weight: bold; }
+</style>
+<rect x="0" y="0" width="960" height="600" fill="#232432"/>
+<rect x="0" y="0" width="960" height="20" fill="#2a2b3b"/>
+<text x="20" y="15" fill="#ececf4" textLength="180" lengthAdjust="spacingAndGlyphs">cardBot  /  Reader</text>
+<text x="650" y="15" fill="#a9abbe" textLength="290" lengthAdjust="spacingAndGlyphs">Scanned 3,051 files in 0.4s ✓</text>
+<text x="20" y="55" fill="#f3d897" class="heavy" textLength="90" lengthAdjust="spacingAndGlyphs">NIKON Z 9</text>
+<text x="760" y="55" fill="#a9abbe" textLength="180" lengthAdjust="spacingAndGlyphs">No recorded ingest</text>
+<text x="20" y="75" fill="#a9abbe" textLength="300" lengthAdjust="spacingAndGlyphs">/Volumes/NIKON Z 9  ·  disk4s1</text>
+<text x="20" y="95" fill="#ececf4" textLength="450" lengthAdjust="spacingAndGlyphs">3,051 photos   0 videos   1 starred   96.0 GB</text>
+<path d="M20 110.5h920" fill="none" stroke="#56586e"/>
+<text x="20" y="135" fill="#f3d897" textLength="110" lengthAdjust="spacingAndGlyphs">DATE GROUPS</text>
+<text x="210" y="135" fill="#a9abbe" textLength="90" lengthAdjust="spacingAndGlyphs">1–19 / 19</text>
+<text x="20" y="155" fill="#a9abbe" textLength="330" lengthAdjust="spacingAndGlyphs">Date            Size  Files  Type</text>
+<rect x="10" y="160" width="420" height="20" fill="#36384b"/>
+<text x="20" y="175" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-03-11   85.3 MB      3  NEF</text>
+<text x="20" y="195" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-27   12.9 GB    418  NEF</text>
+<text x="20" y="215" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-26   28.4 MB      1  NEF</text>
+<text x="20" y="235" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-21  567.2 MB     19  NEF</text>
+<text x="20" y="255" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-10  905.8 MB     29  NEF</text>
+<text x="20" y="275" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-09   33.1 MB      1  NEF</text>
+<text x="20" y="295" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-01-25    1.7 GB     53  NEF</text>
+<text x="20" y="315" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-01-10   45.8 GB  1,428  NEF</text>
+<text x="20" y="335" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-18    1.4 GB     45  NEF</text>
+<text x="20" y="355" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-08    1.2 GB     38  NEF</text>
+<text x="20" y="375" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-07    5.1 GB    164  NEF</text>
+<text x="20" y="395" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-03   28.6 MB      1  NEF</text>
+<text x="20" y="415" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-11-30  629.6 MB     21  NEF</text>
+<text x="20" y="435" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-11-10  610.1 MB     18  NEF</text>
+<text x="20" y="455" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-11-07  687.4 MB     23  NEF</text>
+<text x="20" y="475" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-10-29    1.5 GB     48  NEF</text>
+<text x="20" y="495" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-10-19   20.9 GB    674  NEF</text>
+<text x="20" y="515" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-10-18  129.0 MB      4  NEF</text>
+<text x="20" y="535" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-10-17    2.0 GB     63  NEF</text>
+<path d="M440.5 120V555" stroke="#56586e"/>
+<text x="460" y="135" fill="#f3d897" textLength="120" lengthAdjust="spacingAndGlyphs">CARD STORAGE</text>
+<text x="460" y="155" fill="#ececf4" textLength="250" lengthAdjust="spacingAndGlyphs">96.5 GB / 476.9 GB  (20%)</text>
+<rect x="460" y="165.6" width="200" height="8" fill="#36384b"/>
+<rect x="460" y="165.6" width="40" height="8" fill="#a9abbe"/>
+<text x="460" y="215" fill="#f3d897" textLength="210" lengthAdjust="spacingAndGlyphs">RECORDED LENSES  /  5</text>
+<text x="460" y="235" fill="#ececf4" textLength="240" lengthAdjust="spacingAndGlyphs">NIKKOR Z 24-70mm f/2.8 S</text>
+<text x="460" y="255" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 24mm f/1.8 S</text>
+<text x="460" y="275" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 35mm f/1.8 S</text>
+<text x="460" y="295" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 50mm f/1.8 S</text>
+<text x="460" y="315" fill="#ececf4" textLength="280" lengthAdjust="spacingAndGlyphs">NIKKOR Z 70-200mm f/2.8 VR S</text>
+<text x="460" y="355" fill="#f3d897" textLength="130" lengthAdjust="spacingAndGlyphs">COPY SETTINGS</text>
+<text x="460" y="375" fill="#a9abbe" textLength="110" lengthAdjust="spacingAndGlyphs">Destination</text>
+<text x="460" y="395" fill="#ececf4" textLength="180" lengthAdjust="spacingAndGlyphs">~/Pictures/CardBot</text>
+<text x="460" y="415" fill="#ececf4" textLength="200" lengthAdjust="spacingAndGlyphs">Timestamp + sequence</text>
+<text x="460" y="455" fill="#a9abbe" textLength="160" lengthAdjust="spacingAndGlyphs">Filename preview</text>
+<text x="460" y="475" fill="#ececf4" textLength="120" lengthAdjust="spacingAndGlyphs">DSC_8124.NEF</text>
+<text x="460" y="495" fill="#ececf4" textLength="240" lengthAdjust="spacingAndGlyphs">→ 260311T143205_3049.NEF</text>
+<path d="M20 570.5h920" fill="none" stroke="#56586e"/>
+<text x="20" y="595" fill="#ececf4" textLength="740" lengthAdjust="spacingAndGlyphs">[↑↓] Dates   [,] Settings   [a] Copy All   [e] Eject   [x] Exit   [?] Help</text>
+</svg>

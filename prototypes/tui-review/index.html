@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cardBot — TUI design review</title>
+<style>
+  :root { color-scheme: light; --paper:#f6f5f0; --ink:#232432; --muted:#555969; --rule:#cccdc7; --accent:#414d78; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+  .wrap { max-width:1330px; margin:auto; padding:clamp(18px,3.5vw,52px) }
+  .tag,.group h2,.grid,.number { font:600 12px/1.5 ui-monospace,Menlo,monospace; letter-spacing:.075em; text-transform:uppercase }
+  header { padding-bottom:22px; border-bottom:1px solid var(--rule) }
+  .tag { color:var(--accent); margin:0 0 .4em }
+  h1 { margin:0; font-size:clamp(28px,3.6vw,46px); line-height:1.15; letter-spacing:-.045em }
+  header p:last-child { margin:.6em 0 0; max-width:69ch; color:var(--muted) }
+  main { margin-top:24px; display:grid; grid-template-columns:190px minmax(0,1fr); gap:clamp(22px,3vw,44px); align-items:start }
+  nav { display:grid; gap:16px }
+  .group h2 { margin:0 0 4px; color:var(--muted) }
+  .number { display:inline-block; min-width:24px; color:var(--accent) }
+  nav a { display:block; padding:4px 9px; border-left:2px solid transparent; color:var(--ink); text-decoration:none }
+  nav a:hover { text-decoration:underline }
+  nav a[aria-current=true] { background:#e5e7ec; border-color:var(--accent); color:#28375d; font-weight:650 }
+  a:focus-visible,button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  figure { margin:0 }
+  .heading,.tools { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap }
+  .heading { justify-content:space-between; margin:0 0 10px }
+  .heading h2 { margin:0; font-size:22px; line-height:1.25; letter-spacing:-.025em }
+  .grid { color:var(--muted) }
+  #frame { display:block; width:100%; height:auto; background:#232432; border:1px solid #36384b }
+  figcaption { margin-top:12px; max-width:80ch }
+  #note { margin:0 }
+  #question { color:var(--muted); margin:.55em 0 0 }
+  .tools { margin-top:14px; font-size:14px }
+  .tools a,button { color:var(--accent); font:inherit }
+  button { padding:3px 9px; border:1px solid var(--rule); background:transparent; cursor:pointer }
+  footer { margin-top:28px; padding-top:12px; border-top:1px solid var(--rule); font-size:13px; color:var(--muted) }
+  @media (max-width:760px) { main { grid-template-columns:1fr } nav { grid-row:2; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)) } }
+</style>
+</head>
+<body><div class="wrap">
+<header>
+  <p class="tag">cardBot &nbsp;/&nbsp; Foreground design review</p>
+  <h1>From startup to ingest.</h1>
+  <p>Follow one Nikon Z 9 through the proposed TUI. Choose a frame to compare states. The drawings use fixture data; the keys pictured inside them are not live.</p>
+</header>
+<main>
+<nav aria-label="Review frames">
+  <div class="group" data-question="Does the motion still feel like launching cardBot, rather than waiting at a splash screen?">
+    <h2><span class="number">01</span> Startup</h2>
+    <a href="frames/startup.svg" data-motion aria-current="true" data-note="The original block logo and 100 ms spinner. Starting settles after 300 ms; the fixture update check completes, and Scanning keeps turning until a card arrives.">Boot checklist</a>
+    <a href="frames/startup-offline.svg" data-motion data-note="No signal changes the update result, not the workflow. Scanning starts without a retry prompt.">Offline check</a>
+    <a href="frames/startup-greeting.svg" data-motion data-note="Alternate eligible launch. The freeware greeting sits above the checklist, never over the reader. Ignoring it takes no action; the 30-day snooze would restore the plain boot view.">Freeware greeting</a>
+    <a href="frames/startup-options.svg" data-motion data-note="Only if someone asks for details: $1, $5, $20 or custom for one reminder-free year, or $50 for the life of this version. The same scan continues underneath. No checkout or license system is part of the study.">Greeting expanded</a>
+  </div>
+  <div class="group" data-question="Is the completed count the right moment to hand off from the boot transcript to the reader?">
+    <h2><span class="number">02</span> Detection</h2>
+    <a href="frames/card-arrival.svg" data-motion data-note="An arrival settles Scanning to a checkmark. The mount and device appear; counts update on one row, then settle to 3,051 files in 0.4s. This review holds the last frame so you can inspect it.">Card arrives</a>
+  </div>
+  <div class="group" data-question="Can you find the dates, destination, and filename example without opening Settings?">
+    <h2><span class="number">03</span> Reader</h2>
+    <a href="frames/reader.svg" data-wide data-note="No alias yet, so the volume name is the title. All 19 date groups fit on the left; storage, five lenses, and copy settings stay on the right. The highlighted row is for browsing, not a copy selection.">Loaded card</a>
+    <a href="frames/reader-aliased.svg" data-wide data-note="After returning from Settings, the alias is the title and the shared destination has changed. The mount path still identifies the volume. There is no naming field on the reader.">After Settings</a>
+  </div>
+  <div class="group" data-question="Is it clear that Destination is shared, while Alias belongs to just one card?">
+    <h2><span class="number">04</span> Settings</h2>
+    <a href="frames/settings-destination.svg" data-note="An opaque dialog over the reader. The shared Destination is edited in place above the card list. Tab moves between editable fields; changes apply without Edit or Save. Clearing the path restores ~/Pictures/CardBot.">Shared destination</a>
+    <a href="frames/settings-alias.svg" data-note="Two Nikon volumes can have different aliases. On disk4s1 the long value has scrolled to the caret inside the same fixed-width field. A blank alias uses the volume name. With no stable ID, CAMERA_SD has no editable alias.">Long alias</a>
+  </div>
+  <div class="group" data-question="During a copy, are progress and cancellation prominent enough without inviting an eject?">
+    <h2><span class="number">05</span> Transfer</h2>
+    <a href="frames/copying.svg" data-note="A proposed in-progress state, not a running transfer. The destination, bytes, file count, and rate are visible. The normal copy and eject shortcuts give way to the existing cancel command.">Copy in progress</a>
+  </div>
+</nav>
+<figure aria-labelledby="scene">
+  <div class="heading"><h2 id="scene" aria-live="polite">Boot checklist</h2><span class="grid" id="grid">80 × 24 cells</span></div>
+  <img id="frame" width="800" height="480" src="frames/startup.svg" alt="Gradient cardBot logo and the animated starting, update check, and scanning lines.">
+  <figcaption>
+    <p id="note">The original block logo and 100 ms spinner. Starting settles after 300 ms; the fixture update check completes, and Scanning keeps turning until a card arrives.</p>
+    <p id="question">Review: Does the motion still feel like launching cardBot, rather than waiting at a splash screen?</p>
+    <div class="tools"><button hidden type="button" id="replay">Replay motion</button><a id="direct" href="frames/startup.svg">Open full-size SVG ↗</a></div>
+  </figcaption>
+</figure>
+</main>
+<footer>SVG study, not a runtime recording. Boot reference: <code>cmd/boot.go</code> and <code>cmd/root.go</code> at <code>4134d92</code>. Card data: the README’s Nikon fixture. No card, configuration, or network access.</footer>
+</div>
+<script>
+  const links = [...document.querySelectorAll('nav a')];
+  const frame = document.getElementById('frame'), replay = document.getElementById('replay');
+  let current = links[0], play = 0;
+  function show(link) {
+    current.removeAttribute('aria-current');
+    current = link;
+    link.setAttribute('aria-current','true');
+    const motion = link.hasAttribute('data-motion'), wide = link.hasAttribute('data-wide');
+    const path = link.getAttribute('href');
+    frame.width = wide ? 960 : 800; frame.height = wide ? 600 : 480;
+    frame.alt = link.dataset.note;
+    frame.src = path + (motion ? '?take=' + (++play) : '');
+    document.getElementById('scene').textContent = link.textContent;
+    document.getElementById('grid').textContent = wide ? '96 × 30 cells' : '80 × 24 cells';
+    document.getElementById('note').textContent = link.dataset.note;
+    document.getElementById('question').textContent = 'Review: ' + link.closest('.group').dataset.question;
+    document.getElementById('direct').href = path;
+    replay.hidden = !motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  for (const link of links) link.addEventListener('click', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); show(link);
+  });
+  replay.addEventListener('click', () => show(current));
+  replay.hidden = matchMedia('(prefers-reduced-motion: reduce)').matches;
+</script>
+</body>
+</html>

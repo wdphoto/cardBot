@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" role="img" aria-labelledby="title description">
+<title id="title">Settings · Alias</title>
+<desc id="description">Shared destination above three connected volumes. Aliases are per card; the card without an ID has no editable alias. Long input scrolls to the caret inside the fixed field.</desc>
+<defs><clipPath id="dest"><rect x="210" y="120" width="510" height="20" fill="white"/></clipPath>
+<clipPath id="white"><rect x="450" y="240" width="270" height="20" fill="white"/></clipPath>
+<clipPath id="blue"><rect x="450" y="260" width="270" height="20" fill="white"/></clipPath></defs>
+<style>text { font: 16px Menlo, Consolas, "Liberation Mono", monospace; white-space: pre; }
+.heavy { font-weight: bold; }
+</style>
+<rect x="0" y="0" width="800" height="480" fill="#232432"/>
+<rect x="0" y="0" width="800" height="20" fill="#2a2b3b"/>
+<text x="20" y="15" fill="#ececf4" textLength="180" lengthAdjust="spacingAndGlyphs">cardBot  /  Reader</text>
+<text x="490" y="15" fill="#a9abbe" textLength="290" lengthAdjust="spacingAndGlyphs">Scanned 3,051 files in 0.4s ✓</text>
+<text x="20" y="55" fill="#f3d897" class="heavy" textLength="570" lengthAdjust="spacingAndGlyphs">Blue tape — stage right — second camera, Saturday evening</text>
+<text x="600" y="55" fill="#a9abbe" textLength="180" lengthAdjust="spacingAndGlyphs">No recorded ingest</text>
+<text x="20" y="75" fill="#a9abbe" textLength="300" lengthAdjust="spacingAndGlyphs">/Volumes/NIKON Z 9  ·  disk4s1</text>
+<text x="20" y="95" fill="#ececf4" textLength="450" lengthAdjust="spacingAndGlyphs">3,051 photos   0 videos   1 starred   96.0 GB</text>
+<path d="M20 110.5h760" fill="none" stroke="#56586e"/>
+<text x="20" y="135" fill="#f3d897" textLength="110" lengthAdjust="spacingAndGlyphs">DATE GROUPS</text>
+<text x="210" y="135" fill="#a9abbe" textLength="90" lengthAdjust="spacingAndGlyphs">1–13 / 19</text>
+<text x="20" y="155" fill="#a9abbe" textLength="330" lengthAdjust="spacingAndGlyphs">Date            Size  Files  Type</text>
+<rect x="10" y="160" width="360" height="20" fill="#36384b"/>
+<text x="20" y="175" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-03-11   85.3 MB      3  NEF</text>
+<text x="20" y="195" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-27   12.9 GB    418  NEF</text>
+<text x="20" y="215" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-26   28.4 MB      1  NEF</text>
+<text x="20" y="235" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-21  567.2 MB     19  NEF</text>
+<text x="20" y="255" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-10  905.8 MB     29  NEF</text>
+<text x="20" y="275" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-02-09   33.1 MB      1  NEF</text>
+<text x="20" y="295" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-01-25    1.7 GB     53  NEF</text>
+<text x="20" y="315" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2026-01-10   45.8 GB  1,428  NEF</text>
+<text x="20" y="335" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-18    1.4 GB     45  NEF</text>
+<text x="20" y="355" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-08    1.2 GB     38  NEF</text>
+<text x="20" y="375" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-07    5.1 GB    164  NEF</text>
+<text x="20" y="395" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-12-03   28.6 MB      1  NEF</text>
+<text x="20" y="415" fill="#ececf4" textLength="320" lengthAdjust="spacingAndGlyphs">2025-11-30  629.6 MB     21  NEF</text>
+<path d="M380.5 120V435" stroke="#56586e"/>
+<text x="400" y="135" fill="#f3d897" textLength="120" lengthAdjust="spacingAndGlyphs">CARD STORAGE</text>
+<text x="400" y="155" fill="#ececf4" textLength="250" lengthAdjust="spacingAndGlyphs">96.5 GB / 476.9 GB  (20%)</text>
+<rect x="400" y="165.6" width="200" height="8" fill="#36384b"/>
+<rect x="400" y="165.6" width="40" height="8" fill="#a9abbe"/>
+<text x="400" y="215" fill="#f3d897" textLength="210" lengthAdjust="spacingAndGlyphs">RECORDED LENSES  /  5</text>
+<text x="400" y="235" fill="#ececf4" textLength="240" lengthAdjust="spacingAndGlyphs">NIKKOR Z 24-70mm f/2.8 S</text>
+<text x="400" y="255" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 24mm f/1.8 S</text>
+<text x="400" y="275" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 35mm f/1.8 S</text>
+<text x="400" y="295" fill="#ececf4" textLength="210" lengthAdjust="spacingAndGlyphs">NIKKOR Z 50mm f/1.8 S</text>
+<text x="400" y="315" fill="#ececf4" textLength="280" lengthAdjust="spacingAndGlyphs">NIKKOR Z 70-200mm f/2.8 VR S</text>
+<text x="400" y="355" fill="#f3d897" textLength="130" lengthAdjust="spacingAndGlyphs">COPY SETTINGS</text>
+<text x="400" y="375" fill="#a9abbe" textLength="110" lengthAdjust="spacingAndGlyphs">Destination</text>
+<text x="400" y="395" fill="#ececf4" textLength="250" lengthAdjust="spacingAndGlyphs">~/Pictures/CardBot/Day 02</text>
+<text x="400" y="415" fill="#ececf4" textLength="200" lengthAdjust="spacingAndGlyphs">Timestamp + sequence</text>
+<path d="M20 450.5h760" fill="none" stroke="#56586e"/>
+<text x="20" y="475" fill="#ececf4" textLength="740" lengthAdjust="spacingAndGlyphs">[↑↓] Dates   [,] Settings   [a] Copy All   [e] Eject   [x] Exit   [?] Help</text>
+<rect x="0" y="0" width="800" height="480" fill="#141421" opacity=".63"/>
+<rect x="40" y="80" width="720" height="320" fill="#2a2b3b"/>
+<rect x="45" y="90" width="710" height="300" fill="#2a2b3b" stroke="#a9abbe"/>
+<rect x="65" y="80" width="100" height="20" fill="#2a2b3b"/>
+<text x="72.0" y="95" fill="#f3d897" class="heavy" textLength="80" lengthAdjust="spacingAndGlyphs">Settings</text>
+<text x="70" y="135" fill="#a9abbe" textLength="110" lengthAdjust="spacingAndGlyphs">Destination</text>
+<text x="70" y="195" fill="#f3d897" textLength="150" lengthAdjust="spacingAndGlyphs">Connected cards</text>
+<path d="M70 205.5h660" fill="none" stroke="#56586e"/>
+<rect x="200" y="120" width="530" height="20" fill="#36384b"/>
+<g clip-path="url(#dest)"><text x="210" y="135" fill="#ececf4" textLength="250" lengthAdjust="spacingAndGlyphs">~/Pictures/CardBot/Day 02</text></g>
+<path d="M200 139.5h530" stroke="#2a2b3b"/>
+<text x="70" y="235" fill="#a9abbe" textLength="60" lengthAdjust="spacingAndGlyphs">Volume</text>
+<text x="230" y="235" fill="#a9abbe" textLength="60" lengthAdjust="spacingAndGlyphs">Device</text>
+<text x="340" y="235" fill="#a9abbe" textLength="20" lengthAdjust="spacingAndGlyphs">ID</text>
+<text x="440" y="235" fill="#a9abbe" textLength="50" lengthAdjust="spacingAndGlyphs">Alias</text>
+<text x="70" y="255" fill="#ececf4" textLength="90" lengthAdjust="spacingAndGlyphs">NIKON Z 9</text>
+<text x="230" y="255" fill="#ececf4" textLength="70" lengthAdjust="spacingAndGlyphs">disk5s1</text>
+<text x="340" y="255" fill="#ececf4" textLength="40" lengthAdjust="spacingAndGlyphs">UUID</text>
+<text x="70" y="275" fill="#ececf4" textLength="90" lengthAdjust="spacingAndGlyphs">NIKON Z 9</text>
+<text x="230" y="275" fill="#ececf4" textLength="70" lengthAdjust="spacingAndGlyphs">disk4s1</text>
+<text x="340" y="275" fill="#ececf4" textLength="60" lengthAdjust="spacingAndGlyphs">Serial</text>
+<text x="70" y="295" fill="#ececf4" textLength="90" lengthAdjust="spacingAndGlyphs">CAMERA_SD</text>
+<text x="230" y="295" fill="#ececf4" textLength="70" lengthAdjust="spacingAndGlyphs">disk6s1</text>
+<text x="340" y="295" fill="#ececf4" textLength="40" lengthAdjust="spacingAndGlyphs">None</text>
+<rect x="440" y="240" width="290" height="20" fill="#36384b"/>
+<g clip-path="url(#white)"><text x="450" y="255" fill="#ececf4" textLength="190" lengthAdjust="spacingAndGlyphs">White tape — backup</text></g>
+<path d="M440 259.5h290" stroke="#2a2b3b"/>
+<rect x="440" y="260" width="290" height="20" fill="#42465c"/>
+<g clip-path="url(#blue)"><text x="140" y="275" fill="#ececf4" textLength="570" lengthAdjust="spacingAndGlyphs">Blue tape — stage right — second camera, Saturday evening</text></g>
+<text x="440" y="275" fill="#a9abbe" textLength="10" lengthAdjust="spacingAndGlyphs">‹</text>
+<rect x="710" y="262" width="1.8" height="16" fill="#f3d897"/>
+<path d="M440 279.5h290" stroke="#f3d897"/>
+<text x="450" y="295" fill="#a9abbe" textLength="110" lengthAdjust="spacingAndGlyphs">Unavailable</text>
+<text x="70" y="335" fill="#a9abbe" textLength="260" lengthAdjust="spacingAndGlyphs">Changes apply as you type.</text>
+<text x="70" y="375" fill="#ececf4" textLength="460" lengthAdjust="spacingAndGlyphs">[Tab] Next   [Shift+Tab] Previous   [Esc] Back</text>
+</svg>

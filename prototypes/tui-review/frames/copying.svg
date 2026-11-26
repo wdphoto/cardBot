@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" role="img" aria-labelledby="title description">
+<title id="title">Copy in progress · fixture</title>
+<desc id="description">Proposed copy view: destination, byte progress, file count and transfer rate. Only the cancel command is shown during transfer.</desc>
+<defs></defs>
+<style>text { font: 16px Menlo, Consolas, "Liberation Mono", monospace; white-space: pre; }
+.heavy { font-weight: bold; }
+</style>
+<rect x="0" y="0" width="800" height="480" fill="#232432"/>
+<rect x="0" y="0" width="800" height="20" fill="#2a2b3b"/>
+<text x="20" y="15" fill="#ececf4" textLength="160" lengthAdjust="spacingAndGlyphs">cardBot  /  Copy</text>
+<text x="580" y="15" fill="#a9abbe" textLength="200" lengthAdjust="spacingAndGlyphs">Transfer in progress</text>
+<text x="20" y="55" fill="#f3d897" class="heavy" textLength="90" lengthAdjust="spacingAndGlyphs">NIKON Z 9</text>
+<text x="20" y="75" fill="#a9abbe" textLength="300" lengthAdjust="spacingAndGlyphs">/Volumes/NIKON Z 9  ·  disk4s1</text>
+<path d="M20 110.5h760" fill="none" stroke="#56586e"/>
+<text x="20" y="155" fill="#f3d897" textLength="80" lengthAdjust="spacingAndGlyphs">COPY ALL</text>
+<text x="20" y="195" fill="#a9abbe" textLength="110" lengthAdjust="spacingAndGlyphs">Destination</text>
+<text x="160" y="195" fill="#ececf4" textLength="250" lengthAdjust="spacingAndGlyphs">~/Pictures/CardBot/Day 02</text>
+<text x="20" y="215" fill="#a9abbe" textLength="60" lengthAdjust="spacingAndGlyphs">Naming</text>
+<text x="160" y="215" fill="#ececf4" textLength="200" lengthAdjust="spacingAndGlyphs">Timestamp + sequence</text>
+<text x="20" y="275" fill="#ececf4" textLength="180" lengthAdjust="spacingAndGlyphs">38.4 GB of 96.0 GB</text>
+<text x="730" y="275" fill="#f3d897" textLength="30" lengthAdjust="spacingAndGlyphs">40%</text>
+<rect x="20" y="282" width="750" height="14" fill="#36384b"/>
+<rect x="20" y="282" width="300" height="14" fill="#f3d897"/>
+<text x="20" y="335" fill="#ececf4" textLength="190" lengthAdjust="spacingAndGlyphs">1,220 / 3,051 files</text>
+<text x="410" y="335" fill="#a9abbe" textLength="80" lengthAdjust="spacingAndGlyphs">280 MB/s</text>
+<path d="M20 430.5h760" fill="none" stroke="#56586e"/>
+<text x="20" y="455" fill="#ececf4" textLength="230" lengthAdjust="spacingAndGlyphs">[\ + Enter] Cancel copy</text>
+</svg>

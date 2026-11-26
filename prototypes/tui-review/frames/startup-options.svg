@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" role="img" aria-labelledby="title description">
+<title id="title">Startup · details</title>
+<desc id="description">The original block logo, timestamped starting and update checks, then a waiting scan spinner. No keypress. Optional freeware copy appears only in startup text; scanning does not wait for a response.</desc>
+<defs><linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="15" x2="415"><stop stop-color="#ff99ff"/><stop offset="1" stop-color="#2472c8"/></linearGradient></defs>
+<style>text { font: 16px Menlo, Consolas, "Liberation Mono", monospace; white-space: pre; }
+.heavy { font-weight: bold; }
+.transient, .f1, .f2, .f3 { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes appear { from {opacity:0} to {opacity:1} }
+  @keyframes retire { from {opacity:1} to {opacity:0} }
+  @keyframes tick { 0% {opacity:1} 25%,100% {opacity:0} }
+  .f0,.f1,.f2,.f3 { animation: tick .4s step-end infinite; }
+  .f1 { animation-delay:-.3s } .f2 { animation-delay:-.2s } .f3 { animation-delay:-.1s }
+  .start-spin { animation: retire .3s step-end both; }
+  .start-done,.check-row { animation: appear .3s step-end both; }
+  .check-spin { animation: retire 1.1s step-end both; }
+  .check-done,.scan-row { animation: appear 1.1s step-end both; }
+  .n100 { animation: retire .1s step-end both; }
+  .n1200 { animation: appear .1s step-end both, retire .2s step-end .1s forwards; }
+  .n2800 { animation: appear .3s step-end both, retire .1s step-end .3s forwards; }
+  .analyzed { animation: appear .4s step-end both; }
+}</style>
+<rect x="0" y="0" width="800" height="480" fill="#232432"/>
+<path fill="url(#ink)" d="M10 30h10v10h-10z M20 20h10v10h-10z M30 20h10v10h-10z M40 20h10v10h-10z M50 20h10v10h-10z M70 30h10v10h-10z M80 20h10v10h-10z M90 20h10v10h-10z M100 20h10v10h-10z M110 30h10v10h-10z M130 20h10v20h-10z M140 20h10v10h-10z M150 20h10v10h-10z M160 20h10v10h-10z M170 30h10v10h-10z M190 20h10v20h-10z M200 20h10v10h-10z M210 20h10v10h-10z M220 20h10v10h-10z M230 30h10v10h-10z M250 20h10v20h-10z M260 20h10v10h-10z M270 20h10v10h-10z M280 20h10v10h-10z M290 30h10v10h-10z M310 30h10v10h-10z M320 20h10v10h-10z M330 20h10v10h-10z M340 20h10v10h-10z M350 30h10v10h-10z M370 20h10v10h-10z M380 20h10v10h-10z M390 20h10v20h-10z M400 20h10v10h-10z M410 20h10v10h-10z M10 40h10v20h-10z M70 40h10v20h-10z M80 40h10v10h-10z M90 40h10v10h-10z M100 40h10v10h-10z M110 40h10v20h-10z M130 40h10v20h-10z M140 40h10v10h-10z M150 40h10v10h-10z M160 40h10v10h-10z M170 50h10v10h-10z M190 40h10v20h-10z M230 40h10v20h-10z M250 40h10v20h-10z M260 40h10v10h-10z M270 40h10v10h-10z M280 40h10v10h-10z M290 50h10v10h-10z M310 40h10v20h-10z M350 40h10v20h-10z M390 40h10v20h-10z M20 60h10v10h-10z M30 60h10v10h-10z M40 60h10v10h-10z M50 60h10v10h-10z M70 60h10v10h-10z M110 60h10v10h-10z M130 60h10v10h-10z M170 60h10v10h-10z M190 60h10v10h-10z M200 60h10v10h-10z M210 60h10v10h-10z M220 60h10v10h-10z M250 60h10v10h-10z M260 60h10v10h-10z M270 60h10v10h-10z M280 60h10v10h-10z M320 60h10v10h-10z M330 60h10v10h-10z M340 60h10v10h-10z M390 60h10v10h-10z"/>
+<text x="10" y="95" fill="#a9abbe" textLength="690" lengthAdjust="spacingAndGlyphs">cardBot is freeware. No registration needed. Pass a copy to a friend.</text>
+<text x="10" y="115" fill="#a9abbe" textLength="750" lengthAdjust="spacingAndGlyphs">Contributions welcome, never required.  [d] Less     [i] Ignore for 30 days</text>
+<text x="30" y="135" fill="#a9abbe" textLength="480" lengthAdjust="spacingAndGlyphs">$1 · $5 · $20 · custom — no reminders for 1 year</text>
+<text x="30" y="155" fill="#a9abbe" textLength="470" lengthAdjust="spacingAndGlyphs">$50 — no reminders for the life of this version</text>
+<text x="0" y="175" fill="#a9abbe" textLength="210" lengthAdjust="spacingAndGlyphs">[2026-03-11T14:32:05]</text>
+<text x="220" y="175" fill="#ececf4" textLength="270" lengthAdjust="spacingAndGlyphs">Starting cardBot v0.1.0-dev</text>
+<g class="transient start-spin">
+<g>
+<text x="500" y="175" fill="#ececf4" class="f0" textLength="10" lengthAdjust="spacingAndGlyphs">|</text>
+<text x="500" y="175" fill="#ececf4" class="f1" textLength="10" lengthAdjust="spacingAndGlyphs">/</text>
+<text x="500" y="175" fill="#ececf4" class="f2" textLength="10" lengthAdjust="spacingAndGlyphs">-</text>
+<text x="500" y="175" fill="#ececf4" class="f3" textLength="10" lengthAdjust="spacingAndGlyphs">\</text>
+</g>
+</g>
+<text x="500" y="175" fill="#ececf4" class="start-done" textLength="10" lengthAdjust="spacingAndGlyphs">✓</text>
+<g class="check-row">
+<text x="220" y="195" fill="#ececf4" textLength="200" lengthAdjust="spacingAndGlyphs">Checking for updates</text>
+<g class="transient check-spin">
+<g>
+<text x="430" y="195" fill="#ececf4" class="f0" textLength="10" lengthAdjust="spacingAndGlyphs">|</text>
+<text x="430" y="195" fill="#ececf4" class="f1" textLength="10" lengthAdjust="spacingAndGlyphs">/</text>
+<text x="430" y="195" fill="#ececf4" class="f2" textLength="10" lengthAdjust="spacingAndGlyphs">-</text>
+<text x="430" y="195" fill="#ececf4" class="f3" textLength="10" lengthAdjust="spacingAndGlyphs">\</text>
+</g>
+</g>
+<text x="430" y="195" fill="#ececf4" class="check-done" textLength="10" lengthAdjust="spacingAndGlyphs">✓</text>
+</g>
+<g class="scan-row">
+<text x="0" y="215" fill="#a9abbe" textLength="210" lengthAdjust="spacingAndGlyphs">[2026-03-11T14:32:06]</text>
+<text x="220" y="215" fill="#ececf4" textLength="80" lengthAdjust="spacingAndGlyphs">Scanning</text>
+<g>
+<text x="310" y="215" fill="#ececf4" class="f0" textLength="10" lengthAdjust="spacingAndGlyphs">|</text>
+<text x="310" y="215" fill="#ececf4" class="f1" textLength="10" lengthAdjust="spacingAndGlyphs">/</text>
+<text x="310" y="215" fill="#ececf4" class="f2" textLength="10" lengthAdjust="spacingAndGlyphs">-</text>
+<text x="310" y="215" fill="#ececf4" class="f3" textLength="10" lengthAdjust="spacingAndGlyphs">\</text>
+</g>
+</g>
+</svg>
