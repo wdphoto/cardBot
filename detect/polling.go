@@ -10,7 +10,7 @@ import (
 
 // Detector polls for observed mount transitions in the default release builds.
 type Detector struct {
-	life    sync.Mutex
+	life    sync.Mutex   // serialize Start/Stop through the poll goroutine's exit
 	mu      sync.RWMutex // publishing a fresh stream on restart
 	stream  *cardStream
 	started bool

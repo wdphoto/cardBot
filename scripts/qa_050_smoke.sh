@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Unlike cmd's fixture-based status tests, this exercises the built CLI
+# against the host's actual config, processes and (on macOS) launchd.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

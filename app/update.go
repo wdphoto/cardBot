@@ -18,7 +18,8 @@ const (
 	selfUpdateTimeout  = 60 * time.Second
 )
 
-// MaybeCheckForUpdate checks for updates on every app startup.
+// MaybeCheckForUpdate looks up a version for the foreground startup banner.
+// An offline check need not stop ingest; only RunSelfUpdate requests installation.
 func MaybeCheckForUpdate(logger *cblog.Logger, version string, checker updateChecker) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 	defer cancel()

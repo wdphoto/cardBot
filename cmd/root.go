@@ -46,6 +46,8 @@ type interactiveOptions struct {
 	Args          []string
 }
 
+// Execute prints a returned error once. Handlers that already printed a
+// diagnostic use silentExit to carry just their exit code back to main.
 type commandError struct {
 	code   int
 	err    error
@@ -345,7 +347,8 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 		return runDaemonCommand(cfg, logger)
 	}
 
-	// --- Build app ---
+	// The default Ghostty launcher passes the mount as one encoded flag. A
+	// manual target is positional; both feed the same foreground card flow.
 	targetPath := ""
 	if encoded := strings.TrimSpace(opts.TargetPathB64); encoded != "" {
 		decoded, decodeErr := base64.StdEncoding.DecodeString(encoded)
@@ -359,6 +362,8 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 		targetPath = opts.Args[0]
 	}
 
+	// Only a session waiting for arrivals checks for another interactive
+	// process here. A session started for a specific mount skips this guard.
 	if strings.TrimSpace(targetPath) == "" {
 		exePath, exeErr := os.Executable()
 		processName := "cardbot"

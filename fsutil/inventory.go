@@ -12,6 +12,8 @@ import (
 // WalkDCIM visits visible regular files. Analysis and planning share this
 // boundary: hidden entries and symlinks are deliberate exclusions; an entry
 // we couldn't enumerate or inspect makes the inventory incomplete.
+// For DCIM/100CAM/A.JPG, path includes DCIM for I/O through root; rel starts
+// at 100CAM for metadata lookups and destination naming. Both are native paths.
 func WalkDCIM(ctx context.Context, root *os.Root, visit func(path, rel string, info fs.FileInfo) error) error {
 	const dcim = "DCIM"
 	dir, err := root.Lstat(dcim)

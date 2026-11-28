@@ -18,6 +18,8 @@ type Source struct {
 	info os.FileInfo
 }
 
+// IdentifySource remembers which directory the mount path names now. It
+// does not take a snapshot of the files in DCIM or keep the card mounted.
 func IdentifySource(path string) (*Source, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
@@ -45,6 +47,8 @@ func (s *Source) Check() error {
 	return nil
 }
 
+// Open checks the identity of the opened directory, not just the pathname
+// before opening it. The caller owns the returned root for this I/O phase.
 func (s *Source) Open() (*os.Root, error) {
 	root, err := os.OpenRoot(s.path)
 	if err != nil {

@@ -41,6 +41,8 @@ const (
 	colorTrueColor            // 24-bit truecolor (iTerm2, Ghostty, etc.)
 )
 
+// detectColorMode chooses the logo palette for stdout. It is independent
+// of output.color, which controls camera brand colors in the card summary.
 func detectColorMode() colorLevel {
 	if os.Getenv("NO_COLOR") != "" {
 		return colorNone

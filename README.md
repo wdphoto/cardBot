@@ -28,9 +28,22 @@ Recommended minimum: macOS 10.13 High Sierra (according to the clankers)
 
 ## cardBot's Codebase
 
-New to the source? Follow the `p` key from [the input handler](app/handlers.go) to [the photo filter](app/commands.go), [copy planner](cardcopy/copy.go), and [on-card receipt](dotfile/dotfile.go).
+**Follow one photo.** Suppose `DCIM/100CAM` contains `A.NEF`, `A.XMP`, and `B.MOV`. The [analyzer](analyze/analyze.go) counts one photo. Why does `p` + Enter copy **two** files? The [menu parser](app/input.go) recognizes `p`; [handleCopyCmd](app/handlers.go) starts a worker with the current scan; [copyFiltered](app/commands.go) selects photos. [PlanCopy](cardcopy/copy.go) walks DCIM again and includes `A.XMP` because it shares the selected photo's directory and stem. The movie stays out. Try the [filter test](cardcopy/copy_filter_test.go) without a camera:
 
-The full walkthrough lives in the maintainer's local Tank at `.tank/codemap/ingest-walkthrough.md`. Tank isn't included in a fresh clone. To read the last versioned edition from this branch's history, run `git show 5a50cb4:CODE_GUIDE.md`.
+```sh
+go test ./cardcopy -run '^TestCopy_Filter$' -v
+```
+
+For the surrounding code, read these files in pairs:
+
+| Question | Start here | Test to read alongside it |
+| --- | --- | --- |
+| Where does `--dest` take effect without changing my saved destination? | [CLI startup](cmd/root.go) applies overrides **after** setup; [RecordVersion](config/config.go) patches the saved JSON, not the effective config. | [Config persistence](cmd/config_persistence_test.go) |
+| What if another card appears at the same mount path? | [App.Run](app/app.go) handles removal and copy completion; [Source.Open](fsutil/source.go) checks which directory was actually opened. | [Card replacement before the receipt](app/card_session_test.go) |
+| When is a file considered copied? | [copyToDir](cardcopy/copy.go) checks the partial before publishing the final name. The [on-card receipt](dotfile/dotfile.go) records an ingest, not a list of files still backed up. | [In-flight vs. completed bytes](cardcopy/progress_stream_test.go) |
+| Who does the copying at login? | The [watcher](daemon/daemon.go) reports an insertion. Its [CLI callback](cmd/daemon_cmd.go) requests a **separate foreground process**; the watcher doesn't ingest. | [Terminal launch arguments](launch/terminal_test.go) |
+
+The longer walkthrough lives in the maintainer's local Tank at `.tank/codemap/ingest-walkthrough.md`. Tank isn't included in a fresh clone. To read the last versioned edition from this branch's history, run `git show 5a50cb4:CODE_GUIDE.md`.
 
 - **~7 MB** installed binary (single executable, no runtime dependencies)
 - **~8,500** lines of Go source across 16 packages

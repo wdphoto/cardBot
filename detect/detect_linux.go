@@ -10,9 +10,8 @@ import (
 )
 
 // Eject unmounts the volume at the given path.
-// Tries udisksctl first (takes a mount point), falls back to umount.
+// Tries udisksctl first, then umount if the first command fails.
 func (d *Detector) Eject(path string) error {
-	// udisksctl unmount with --mount-point accepts a mount path directly.
 	cmd := exec.Command("udisksctl", "unmount", "--mount-point", path)
 	if err := cmd.Run(); err == nil {
 		return nil
@@ -38,6 +37,8 @@ func getMountPoints() []string {
 	}
 }
 
+// scanVolumes looks for DCIM directories, not device identifiers. sysfs
+// and /proc/mounts enter later in hardware_linux.go to describe a found card.
 func (d *Detector) scanVolumes() {
 	mountPoints := getMountPoints()
 	currentCards := make(map[string]bool)

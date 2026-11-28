@@ -35,7 +35,8 @@ func DimTS(ts string) string {
 	return "\033[2m[" + ts + "]\033[0m"
 }
 
-// FriendlyErr returns a short, user-facing message for common OS-level errors.
+// FriendlyErr shortens a non-nil error for terminal output. Use the original
+// error, not this display string, for logging or control flow.
 func FriendlyErr(err error) string {
 	s := err.Error()
 	switch {

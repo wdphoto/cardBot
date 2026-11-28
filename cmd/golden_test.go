@@ -11,6 +11,8 @@ import (
 	"github.com/wdphoto/cardBot/config"
 )
 
+// These files pin the rendered CLI text, not a particular host's settings
+// or launchd state. Review the diff when regenerating an expected output.
 var updateGolden = flag.Bool("update", false, "update golden files")
 
 func TestFprintDaemonStatusReport_default(t *testing.T) {

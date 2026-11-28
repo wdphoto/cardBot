@@ -76,6 +76,8 @@ import (
 )
 
 var (
+	// DiskArbitration registers the C callbacks above with a nil context.
+	// Route them to the one active Go detector; Start rejects a second one.
 	globalDetector *Detector
 	detectorMu     sync.Mutex
 )
@@ -118,6 +120,8 @@ func (d *Detector) Start() error {
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
+		// CFRunLoopGetCurrent is per OS thread. Keep session setup, running
+		// the loop and unscheduling the callbacks on that same thread.
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 

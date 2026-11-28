@@ -20,7 +20,9 @@ type Card struct {
 	Hardware   *HardwareInfo  // Hardware-level info (may be nil if unavailable)
 }
 
-// HW returns the hardware info, safe for concurrent access.
+// HW returns the latest hardware snapshot. Treat it as read-only: the
+// enrichment goroutine publishes a new pointer with SetHW rather than
+// modifying the fields a foreground reader might be displaying.
 func (c *Card) HW() *HardwareInfo {
 	c.hwMu.Lock()
 	defer c.hwMu.Unlock()

@@ -32,6 +32,9 @@ func timestampStem(t time.Time) string {
 	return t.Format("060102T150405")
 }
 
+// Renaming changes the filename, not the DCIM subdirectory. PlanCopy
+// supplies the sequence for the whole asset, so its NEF and XMP keep the
+// same stem; it adds the date directory separately.
 func renamedRelativePath(relPath string, captureTime time.Time, seq, digits int) string {
 	dir := filepath.Dir(relPath)
 	ext := strings.ToUpper(filepath.Ext(relPath))

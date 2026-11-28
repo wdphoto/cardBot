@@ -18,7 +18,9 @@ const label = "com.illwill.cardbot"
 type commandRunner func(name string, args ...string) error
 type outputCommandRunner func(name string, args ...string) ([]byte, error)
 
-// Status describes the current LaunchAgent state for cardBot.
+// Status separates the plist on disk (Installed) from the job in launchd
+// (Loaded). Neither field checks a running PID; daemon-status does that
+// separately.
 type Status struct {
 	PlistPath string
 	Installed bool

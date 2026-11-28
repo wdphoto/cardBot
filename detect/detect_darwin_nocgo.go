@@ -11,7 +11,6 @@ import (
 
 // Eject unmounts the volume at the given path using macOS diskutil.
 func (d *Detector) Eject(path string) error {
-	// Use diskutil eject for non-CGO version
 	cmd := exec.Command("diskutil", "eject", path)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("failed to eject %s: %w", path, err)
@@ -20,7 +19,8 @@ func (d *Detector) Eject(path string) error {
 }
 
 // scanVolumes compares the mount paths that have a DCIM directory now with
-// those from the previous poll. Detection triggers a scan, not a copy.
+// those from the previous poll. This is the default macOS detector even
+// with cgo enabled; only a cgo build tagged cardbot_native uses callbacks.
 func (d *Detector) scanVolumes() {
 	volumes, err := os.ReadDir("/Volumes")
 	if err != nil {

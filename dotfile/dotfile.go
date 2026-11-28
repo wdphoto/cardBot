@@ -33,7 +33,8 @@ type CopyEntry struct {
 	CardbotVersion     string    `json:"cardbot_version,omitempty"`
 }
 
-// Status represents the parsed copy state of a card.
+// Status represents readable ingest history. Copied means at least one
+// receipt had a valid timestamp, not that the current contents match a backup.
 type Status struct {
 	Copied  bool
 	Entries []CopyEntry
@@ -143,7 +144,7 @@ type WriteOptions struct {
 	Source             *fsutil.Source // Optional identity of the card that was copied.
 	CardPath           string
 	Destination        string
-	Mode               string // "all", "photos", "videos", "selects"
+	Mode               string // Selection key from the interactive command (including "today"/"yesterday").
 	FilesCopied        int
 	BytesCopied        int64
 	Verified           bool
@@ -152,8 +153,10 @@ type WriteOptions struct {
 }
 
 // Write creates or overwrites the .cardbot dotfile on the card.
-// Uses atomic write (temp file + rename) to avoid corruption.
-// Preserves existing v2 entries for other modes.
+// It replaces the entry for this mode and carries other modes from the old
+// receipt into a v2 file. A malformed file can be replaced, but a readable
+// schema tag from an unknown version is left alone. The rename publishes a
+// whole JSON document; it doesn't lock the read/modify/write across processes.
 func Write(opts WriteOptions) error {
 	source := opts.Source
 	if source == nil {

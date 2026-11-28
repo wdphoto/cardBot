@@ -16,6 +16,8 @@ const (
 	daemonDebugOff    daemonDebugMode = "off"
 )
 
+// daemon-debug operates on saved settings. The watcher takes its copy of
+// the debug flag at startup in runDaemonCommand; this is not a live toggle.
 func runDaemonDebugCommand(args []string) int {
 	mode, err := parseDaemonDebugMode(args)
 	if err != nil {

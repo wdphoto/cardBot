@@ -38,6 +38,9 @@ func (d destinationLocation) checkOutsideCard() error {
 	}
 }
 
+// planDestination returns a read handle only if the base already exists.
+// A nil handle with no error means the planner has an ancestor to reopen,
+// but nothing at the destination to classify as a skip or conflict yet.
 func planDestination(base string, sourceInfo os.FileInfo) (destinationLocation, *os.Root, error) {
 	for path := base; ; path = filepath.Dir(path) {
 		root, err := os.OpenRoot(path)

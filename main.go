@@ -22,6 +22,9 @@ var (
 	date   = "unknown"
 )
 
+// The installed binary need not find the source tree to show What's New.
+// cmd.parseChangelogSection selects the bullets for this build's version.
+//
 //go:embed CHANGELOG.md
 var changelogRaw string
 

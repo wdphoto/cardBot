@@ -1,6 +1,6 @@
-// Package fsutil provides small filesystem and formatting helpers shared
-// across packages. Kept separate from detect, analyze, and cardcopy so
-// those packages don't depend on each other for utility functions.
+// Package fsutil identifies the source directory at detection time and
+// supplies the DCIM walk used by both analysis and copy planning. It also
+// formats byte counts for display.
 package fsutil
 
 import (

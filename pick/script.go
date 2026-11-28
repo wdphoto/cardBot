@@ -1,3 +1,5 @@
+// Package pick supplies the native folder chooser for setup. The caller in
+// cmd/setup.go falls back to a text prompt when Folder fails or returns no path.
 package pick
 
 import (

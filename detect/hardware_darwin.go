@@ -76,7 +76,9 @@ func QuickHardwareInfo(mountPath string) *HardwareInfo {
 	return info
 }
 
-// GetHardwareInfo attempts to retrieve hardware information for the given mount path.
+// GetHardwareInfo combines filesystem stats for the mounted volume with
+// optional properties of its partition and parent disk. Once Statfs succeeds,
+// missing diskutil or system_profiler data leaves a partial display result.
 func GetHardwareInfo(mountPath string) (*HardwareInfo, error) {
 	info := &HardwareInfo{}
 

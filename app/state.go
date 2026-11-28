@@ -1,8 +1,9 @@
 package app
 
 // appPhase is the high-level runtime state of the app.
-// It centralizes command/readiness flow while coexisting with card-specific
-// fields (currentCard, copiedModes, cardInvalid).
+// Ready means the menu can accept input, not necessarily that a copy can
+// start: a card without DCIM is ready for eject/exit. See canCopy in input.go
+// for the extra selection checks and handleCopyCmd for the active-worker gate.
 type appPhase int
 
 const (

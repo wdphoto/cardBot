@@ -22,7 +22,9 @@ type Options struct {
 	Logf             func(format string, args ...any)
 }
 
-// Open opens the configured terminal and runs cardbot for the given mount path.
+// Open asks the terminal to start a separate foreground cardbot for the
+// mount. Success means the launch command returned successfully, not that
+// the foreground process acquired the card or completed an ingest.
 func Open(opts Options) error {
 	return openWith(opts, runCommand)
 }
@@ -322,6 +324,9 @@ func formatCommandArgs(args []string) string {
 	return strings.Join(quoted, " ")
 }
 
+// The default terminal receives a .command document via open, rather than
+// an argument vector. The script removes itself when it runs: open may
+// return before the terminal has read the file.
 func writeDefaultTerminalCommandScript(binary, mountPath string) (string, error) {
 	f, err := os.CreateTemp("", "cardbot-launch-*.command")
 	if err != nil {

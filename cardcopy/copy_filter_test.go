@@ -33,6 +33,8 @@ func TestCopy_Filter(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The predicate knows only about photos. TEST3.XMP should travel with
+	// its matching NEF, while OTHER.XMP has no selected primary.
 	res, err := Run(context.Background(), Options{
 		CardPath: card,
 		DestBase: dest,

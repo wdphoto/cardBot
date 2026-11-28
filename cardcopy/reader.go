@@ -5,10 +5,9 @@ import (
 	"io"
 )
 
-// defaultCheckEvery is how often (in bytes) the tracking reader checks for
-// context cancellation. 4 MB balances responsiveness with read overhead:
-//   - At 200 MB/s → cancel detected within ~20ms
-//   - At 10 MB/s  → cancel detected within ~400ms
+// defaultCheckEvery is a byte threshold, not a cancellation deadline. The
+// check runs on the next Read after crossing it; it can't wake a blocked
+// filesystem read or write.
 const defaultCheckEvery = 4 * 1024 * 1024
 
 // copyStream keeps byte tracking/cancellation on the reader while propagating

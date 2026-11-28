@@ -99,7 +99,9 @@ func modeDisplayName(mode string) string {
 }
 
 // copyBlockReason returns a user-facing reason that a copy command should be blocked.
-// Empty string means the copy is allowed.
+// Empty means no objection from the scan or session history. In particular,
+// "all" doesn't require a positive media count: the planner also sees
+// regular files the media analyzer doesn't recognize.
 func copyBlockReason(mode string, invalid, copiedAll, copiedMode bool, result *analyze.Result) string {
 	if invalid {
 		return "No media found on this card."

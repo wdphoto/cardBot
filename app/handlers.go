@@ -139,6 +139,9 @@ func (a *App) printQueueNotice(card *detect.Card) {
 	a.logf("%s detected (%d card%s in queue)", card.Brand, len(a.cardQueue), plural)
 }
 
+// A launched target can reach the app before its DCIM is visible. Unlike
+// a targeted launch, automatic detection already checked for DCIM; don't
+// delay every missing-directory error on that path.
 func (a *App) shouldRetryMissingDCIM(path string, attempt int) bool {
 	if attempt >= targetNoDCIMRetryMaxAttempts {
 		return false

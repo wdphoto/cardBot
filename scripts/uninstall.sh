@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 set -eu
 
+# Match launch/agent.go, including older installations: the launchd label
+# identifies the job to unload and is independent of the GitHub owner.
 LABEL="com.illwill.cardbot"
 NO_SUDO=0
 DRY_RUN=0

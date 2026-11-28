@@ -9,6 +9,8 @@ import (
 
 var errProcessLocked = errors.New("process lock is held")
 
+// Unlike the Darwin/Linux flock, this fallback claims the filename itself.
+// Close must remove it; an unclean exit can leave the name behind.
 type processLock struct {
 	f    *os.File
 	path string

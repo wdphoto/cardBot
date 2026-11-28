@@ -8,7 +8,8 @@ import (
 	"github.com/wdphoto/cardBot/config"
 )
 
-// fprintVerboseSettings prints the settings table after the shared bootup checklist.
+// fprintVerboseSettings shows the effective settings, including one-run
+// overrides. The Config line names the saved file, not the source of every value.
 func fprintVerboseSettings(w io.Writer, cfg *config.Config, cfgPath string) {
 	fmt.Fprintln(w)
 	if cfgPath != "" {

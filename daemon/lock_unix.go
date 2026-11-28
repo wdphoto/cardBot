@@ -10,6 +10,9 @@ import (
 
 var errProcessLocked = errors.New("process lock is held")
 
+// Ownership is the flock on this open file, not the existence of its name.
+// Leave the name in place after unlocking so competing daemons lock the
+// same file rather than two different inodes.
 type processLock struct{ f *os.File }
 
 func acquireProcessLock(path string) (*processLock, error) {

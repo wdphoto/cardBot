@@ -13,7 +13,8 @@ import (
 )
 
 // printCardHeader renders the shared header lines used by both printCardInfo
-// and printInvalidCardInfo: Status, Path, Storage, Gear.
+// and printInvalidCardInfo: Status, Path, Storage, Gear. Status comes from
+// the on-card receipt; the menu uses copiedModes for this session instead.
 func (a *App) printCardHeader(card *detect.Card, bodies, lenses []string) {
 	var status dotfile.Status
 	if card.Source != nil {

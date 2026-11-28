@@ -35,7 +35,8 @@ type detector interface {
 // Config holds the settings for creating a new Daemon.
 type Config struct {
 	// OnCardInserted is called when a new card is detected.
-	// Receives the mount path (e.g. "/Volumes/NIKON Z 9").
+	// Receives the mount path (e.g. "/Volumes/NIKON Z 9"). It runs on the
+	// watcher's event loop; the next event or shutdown waits for it to return.
 	OnCardInserted func(path string)
 
 	// DuplicateCooldown suppresses rapid repeat launch attempts for the same path
@@ -196,6 +197,9 @@ func (d *Daemon) Run() error {
 	}
 }
 
+// tracked suppresses another launch for an insertion until removal.
+// recentlyProcessed outlives removal: a quick reappearance at the same path
+// is suppressed too. The cooldown starts at the accepted insertion.
 func (d *Daemon) handleCard(card *detect.Card) {
 	if card == nil || card.Path == "" {
 		return

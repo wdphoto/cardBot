@@ -202,7 +202,8 @@ func LoadWithStatus(path string) (*Config, []string, LoadStatus, error) {
 }
 
 // Save writes cfg to path, creating parent directories as needed.
-// File is created with 0600 permissions.
+// The file has 0600 permissions. Save writes the whole struct; use
+// RecordVersion for startup metadata so runtime overrides aren't persisted.
 func Save(cfg *Config, path string) error {
 	if cfg == nil {
 		return fmt.Errorf("config is required")
@@ -342,6 +343,8 @@ func NormalizeNamingMode(mode string) string {
 }
 
 // NormalizeVerifyMode returns a supported verify mode, defaulting to size.
+// The aliases "sha256" and "checksum" select full byte comparison in
+// cardcopy, not a stored digest.
 func NormalizeVerifyMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case VerifyFull, "sha256", "checksum":

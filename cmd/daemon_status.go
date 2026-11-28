@@ -23,6 +23,9 @@ type daemonStatusOptions struct {
 	RecentLaunches int
 }
 
+// daemonStatusReport keeps three observations separate: the requested login
+// settings, the process found via the PID file, and launchd's view of the job.
+// An installed plist alone doesn't tell us whether a watcher is running.
 type daemonStatusReport struct {
 	Version                     string                    `json:"version"`
 	PID                         int                       `json:"pid"`
@@ -365,6 +368,9 @@ func readRecentMatchingLogLines(path, needle string, limit int) ([]string, error
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 
+	// Read forward (log lines vary in length), keeping only the last limit
+	// matches. Once full, next points to the oldest match as well as the
+	// slot the next match will replace.
 	buf := make([]string, limit)
 	count := 0
 	next := 0

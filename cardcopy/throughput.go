@@ -53,6 +53,8 @@ func (t *throughputTracker) start(now time.Time, initialBytes int64) {
 
 // sample records a progress observation and returns the updated smoothed BPS.
 // Execute samples at file boundaries and while a long file is streaming.
+// The input is accounted bytes (including skips) plus bytes read in flight:
+// this estimates progress through the plan, not the device's write speed.
 func (t *throughputTracker) sample(now time.Time, bytesDone int64) float64 {
 	dt := now.Sub(t.lastTime).Seconds()
 	if dt <= 0 {

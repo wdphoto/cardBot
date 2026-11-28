@@ -5,7 +5,8 @@ package detect
 import "path/filepath"
 
 // CardFromPath builds a Card from a mount path using filesystem stats and
-// quick hardware enrichment. Returns nil when the path cannot be inspected.
+// hardware enrichment, or returns nil if the directory can't be inspected.
+// Unlike automatic detection, it leaves the missing-DCIM check to the app.
 func CardFromPath(path string) *Card {
 	path = filepath.Clean(path)
 	if path == "" {

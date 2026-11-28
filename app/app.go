@@ -22,7 +22,9 @@ const (
 	removalDelay = 2 * time.Second // Pause after card removal so message is visible
 )
 
-// App is the main cardBot application.
+// App holds one foreground session, not one card. Run can advance through
+// several cards in cardQueue; lastResult and copiedModes belong only to the
+// current card and are cleared when that card leaves the session.
 type App struct {
 	ctx         context.Context
 	detector    cardDetector
@@ -30,7 +32,7 @@ type App struct {
 	lastResult  *analyze.Result // analysis result for currentCard
 	cardQueue   []*detect.Card
 	mu          sync.Mutex
-	printMu     sync.Mutex // serialises concurrent stdout writes during copy
+	printMu     sync.Mutex // groups copy progress and completion output; not a lock on all terminal output
 	cfg         *config.Config
 	logger      *cblog.Logger
 	inputChan   chan string // buffered input from stdin
@@ -44,7 +46,7 @@ type App struct {
 	copyRemoved bool               // active copy was cancelled by card removal
 	copyID      uint64             // monotonic id of the active copy worker (0 = none)
 	copySeq     uint64             // monotonic counter for copy ids
-	copyDone    chan copyOutcome   // copy workers report completion to the event loop
+	copyDone    chan copyOutcome   // one slot lets the sole worker report even while Run waits on copyWG at shutdown
 	copyWG      sync.WaitGroup     // lets shutdown wait for the active copy worker
 	spinner     *spinner.Spinner   // scanner spinner
 	version     string             // app version for display and dotfile
@@ -60,7 +62,8 @@ type App struct {
 	checkLatest  updateChecker
 }
 
-// Config holds the configuration for creating a new App.
+// Config wires a foreground session. Cfg contains the effective user
+// settings; DryRun and TargetPath belong to this invocation, not config.json.
 type Config struct {
 	Cfg        *config.Config
 	Logger     *cblog.Logger
@@ -259,6 +262,8 @@ func (a *App) stopScanningLocked() {
 	}
 }
 
+// Input is line-oriented: a menu key arrives after Enter. Cancellation can
+// interrupt the channel send, not an outstanding read from the terminal.
 func readInput(ctx context.Context, ch chan<- string) {
 	reader := newStdinReader()
 	for {

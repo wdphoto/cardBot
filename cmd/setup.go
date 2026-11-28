@@ -64,6 +64,8 @@ func promptDestinationReadlineIO(defaultPath string, in *bufio.Reader, out io.Wr
 	return line
 }
 
+// persistSetup saves the answers before touching the login job. A failed
+// save must not change what launchd starts at the next login.
 func persistSetup(cfg *config.Config, path string, status config.LoadStatus, destination, naming func(string) string, syncLogin func(*config.Config), out io.Writer) error {
 	if path == "" || (status != config.LoadValid && status != config.LoadMissing) {
 		return fmt.Errorf("refusing setup: config at %q is not known to be valid or missing; repair it first", path)

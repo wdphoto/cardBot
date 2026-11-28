@@ -34,7 +34,8 @@ func (p *SetupPrompter) PromptNamingMode(defaultMode string) string {
 
 // RunSetup executes first-time/--setup prompts and persists config.
 // Setup currently prompts only destination and naming. Existing daemon settings
-// are preserved as-is.
+// are preserved as-is. The caller in cmd/setup.go checks whether the saved
+// file can be replaced and syncs the login job only after a successful save.
 func RunSetup(
 	cfg *config.Config,
 	cfgPath string,

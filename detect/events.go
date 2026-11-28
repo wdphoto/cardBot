@@ -11,7 +11,9 @@ type Event struct {
 
 // One stream per detector run. Producers may wait for capacity, but Stop
 // interrupts delivery. No tracking lock is held while waiting: a consumer
-// can still forget a programmatically ejected card.
+// can still forget a programmatically ejected card. Stop closes stop, not
+// events; the foreground and daemon loops use their own shutdown signals
+// rather than waiting for the event channel to close.
 type cardStream struct {
 	events chan Event
 	stop   chan struct{}

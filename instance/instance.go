@@ -1,3 +1,6 @@
+// Package instance inspects the process list to avoid duplicate terminal
+// launches and to interpret a saved PID. These are point-in-time checks;
+// the daemon package uses a separate lifetime lock for exclusive ownership.
 package instance
 
 import (
@@ -107,7 +110,8 @@ func runPgrep(name string, args ...string) ([]byte, error) {
 
 // ProcessMatches reports whether pid's executable command name matches the
 // expected executable. It is used to reject stale PID files whose PID has been
-// reused by an unrelated process.
+// reused by a differently named process. It checks the basename, not the
+// arguments that distinguish a watcher from a foreground cardbot.
 func ProcessMatches(pid int, expectedName string) (bool, error) {
 	return processMatchesWithRunner(pid, expectedName, runPgrep)
 }

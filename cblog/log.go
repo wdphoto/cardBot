@@ -58,7 +58,8 @@ func (l *Logger) Raw(line string) {
 	l.writeLineLocked(line + "\n")
 }
 
-// Close flushes and closes the log file.
+// Close reports the last write or rotation error along with any close error.
+// This lets the CLI warn about a broken log without aborting a media copy.
 func (l *Logger) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()

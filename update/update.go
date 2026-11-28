@@ -59,7 +59,9 @@ func PlatformAssetName(goos, goarch string) string {
 	return fmt.Sprintf("cardbot-%s-%s", goos, goarch)
 }
 
-// CheckLatest checks GitHub Releases and reports whether an update is available.
+// CheckLatest compares GitHub's designated latest release with current. It
+// doesn't sort the repository's tags: historical tags can sort higher than
+// the active release line, and an installed newer version must not downgrade.
 func CheckLatest(ctx context.Context, client *http.Client, apiBase, repo, current string) (CheckResult, error) {
 	rel, err := latestRelease(ctx, client, apiBase, repo)
 	if err != nil {
@@ -361,6 +363,8 @@ func comparePrerelease(a, b string) int {
 		bNumeric := allDigits(bp[i])
 		switch {
 		case aNumeric && bNumeric:
+			// parseVersion ruled out leading zeros. Length, then lexical
+			// order, compares even identifiers too large to fit in an int.
 			if len(ap[i]) < len(bp[i]) || (len(ap[i]) == len(bp[i]) && ap[i] < bp[i]) {
 				return -1
 			}

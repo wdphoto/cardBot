@@ -34,7 +34,7 @@ type Progress struct {
 	BytesTotal    int64
 	CurrentFile   string  // relative destination path being copied
 	SourceFile    string  // relative source path (for dry-run rename preview)
-	SmoothedBPS   float64 // EMA-smoothed bytes per second (-1 if not yet available)
+	SmoothedBPS   float64 // EMA-smoothed progress in bytes per second; starts at zero
 	ETASeconds    float64 // estimated seconds remaining (-1 if not yet available)
 }
 
@@ -61,13 +61,15 @@ type Options struct {
 	DryRun        bool                                  // If true, walk and report but don't copy
 	FileDates     map[string]string                     // EXIF dates: relative path from DCIM → "YYYY-MM-DD"
 	FileDateTimes map[string]time.Time                  // EXIF capture times: relative path from DCIM → timestamp
-	Filter        func(relPath string, ext string) bool // If provided, skip files where func returns false
+	Filter        func(relPath string, ext string) bool // Initial selection; a sidecar follows its primary's selection.
 	NamingMode    string                                // "original" (default) or "timestamp"
 	VerifyMode    string                                // "size" (default) or "full" (byte-level read-back)
 }
 
 // Plan describes the copy work to be performed after walking the card and
-// resolving destination paths. It is safe to inspect without writing files.
+// resolving destination paths. TotalBytes includes planned skips (work to
+// account for); BytesRequired counts only bytes that need new space.
+// Planning may read existing payloads in full verification mode but never writes.
 type Plan struct {
 	source        *fsutil.Source
 	destination   destinationLocation
@@ -79,7 +81,9 @@ type Plan struct {
 	VerifyMethod  string
 }
 
-// PlannedFile is one source file and its resolved destination.
+// PlannedFile is one source file and its resolved destination. SourceRelPath
+// starts below DCIM. DestRelPath is the name below the date folder (used in
+// rename previews); DestPath includes the base directory and date folder.
 type PlannedFile struct {
 	SourcePath    string
 	SourceRelPath string
@@ -266,9 +270,8 @@ func PlanCopy(ctx context.Context, opts Options) (*Plan, error) {
 		}
 	}
 
-	// Sort files by capture time for chronological sequence numbering.
-	// When shooting bursts, this ensures sequence numbers reflect actual shot order
-	// even if files are scattered across multiple DCIM subfolders.
+	// Number assets in capture-time order. For tied timestamps (common in a
+	// burst), path order is reproducible even when actual shot order is unknown.
 	sortFilesByCaptureTime(files)
 
 	fullVerify := opts.VerifyMode == "full"
@@ -777,11 +780,10 @@ func sortFilesByCaptureTime(files []fileEntry) {
 
 // verifyBytes reads source and destination files simultaneously and compares
 // them byte-for-byte. Returns nil if identical, an error on any mismatch.
-// Uses the provided buffer (split in half) to avoid extra allocations.
-// This is faster than hashing for large media files: same I/O cost, zero
-// hash overhead, and can short-circuit on first mismatch.
-// Cancellation is checked between reads; it cannot interrupt a kernel read
-// already blocked on a device or network filesystem.
+// ReadFull keeps the two streams aligned: a legal short Read on one side
+// doesn't mean the other file is longer. Matching short final blocks are
+// valid too. No hash is stored; the first difference ends the comparison.
+// Cancellation is checked between block reads, not during blocked device I/O.
 func verifyBytes(ctx context.Context, src, dst io.Reader, buf []byte) error {
 	// Split the buffer for simultaneous reads.
 	half := len(buf) / 2

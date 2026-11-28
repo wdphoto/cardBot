@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Manual macOS QA: this starts a real watcher. Use cmd/daemon_helpers_test.go
+# to exercise the hint text without changing host permissions or opening a terminal.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -13,6 +13,9 @@ import (
 
 var captureStdoutMu sync.Mutex
 
+// Redirect the descriptor rather than replacing the Go os.Stdout variable
+// under running goroutines. Capture is process-wide, so only one test can
+// redirect it at a time; drain the pipe while fn runs so writers can't fill it.
 func captureStdoutFD(t *testing.T, fn func()) string {
 	t.Helper()
 

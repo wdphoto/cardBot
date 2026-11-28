@@ -46,6 +46,8 @@ func daemonTerminalAppLabel(name string) string {
 	return name
 }
 
+// The destination doubles as Ghostty's initial working directory. Expand ~
+// here because launchd does not start a shell to expand it for the child.
 func resolveDaemonWorkingDirectory(raw string) string {
 	if strings.TrimSpace(raw) == "" {
 		raw = "~"

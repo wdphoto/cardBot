@@ -67,7 +67,9 @@ type DateGroup struct {
 	Extensions []string // Unique extensions, sorted alphabetically, uppercase
 }
 
-// Result contains analysis data for a memory card.
+// Result describes recognized photos and videos, not all files eligible for
+// copy. For example, an XMP sidecar can supply a photo's rating without
+// adding to FileCount. See cardcopy.PlanCopy for the transfer inventory.
 type Result struct {
 	Groups        []DateGroup          // Newest first
 	FileDates     map[string]string    // Per-file date map: relative path from DCIM → "YYYY-MM-DD"
@@ -387,8 +389,8 @@ const xmpBufSize = 256 * 1024
 
 // readExif opens a file and extracts date, camera body, lens, and star rating.
 // The caller-provided xmpBuf is reused across calls to avoid per-file allocations.
-// The file is read once: first xmpBufSize bytes are read into xmpBuf for XMP scanning,
-// then the file is seeked back to 0 for EXIF decoding.
+// Both parsers share one open file: keep a prefix for the embedded XMP
+// fallback, then rewind so the EXIF decoder can read from the start.
 // Missing or unsupported EXIF is normal; filesystem I/O failures are not.
 func readExif(root *os.Root, path string, xmpBuf []byte) exifResult {
 	f, err := root.Open(path)
@@ -478,6 +480,9 @@ func readXMPSidecarRating(root *os.Root, path string) (int, error) {
 	return scanXMPRating(buf[:n]), nil
 }
 
+// Include the DCIM subdirectory: 100CAM/A.XMP belongs with 100CAM/A.NEF,
+// not 101CAM/A.NEF. cardcopy.assetKey uses the same case-folded stem when
+// deciding which companions follow a selected photo.
 func mediaStem(relPath string) string {
 	return strings.ToLower(strings.TrimSuffix(filepath.Clean(relPath), filepath.Ext(relPath)))
 }

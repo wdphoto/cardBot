@@ -32,9 +32,9 @@ type copyOutcome struct {
 	previewHidden int
 }
 
-// copyFiltered runs one copy worker. It reports completion on a.copyDone and
-// returns; App.Run owns all lifecycle state changes. cancel is invoked on every
-// completion path so the copy context's parent resources are released.
+// copyFiltered runs one copy worker and sends its outcome to App.Run, which
+// handles completion and any receipt. The worker releases its child context
+// on success as well as failure.
 func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card *detect.Card, mode, destBase string, analyzeResult *analyze.Result, copyID uint64) {
 	defer cancel()
 	isDryRun := a.dryRun
@@ -287,6 +287,8 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 
 	// Write through the acquired card identity. A changed source is not the
 	// same outcome as a receipt write failure on the correct read-only card.
+	// The receipt counts files accounted for (new files + accepted skips),
+	// while the speed and "copied" totals below count new transfers only.
 	dotErr := a.writeDotfile(dotfile.WriteOptions{
 		Source:             card.Source,
 		CardPath:           card.Path,

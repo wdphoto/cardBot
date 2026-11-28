@@ -137,6 +137,8 @@ case "$ARCH_RAW" in
 esac
 
 VERSION="$(normalize_version "$VERSION")"
+# release.yml publishes these exact names; update.PlatformAssetName uses
+# the same convention for self-update from an already-installed binary.
 ASSET="cardbot-${OS}-${ARCH}"
 
 BASE_URL="https://github.com/${REPO}/releases"

@@ -13,8 +13,9 @@ import (
 
 // buildCard constructs a Card from a mount path and volume name.
 // Returns nil if filesystem stats cannot be read.
-// Hardware info is fetched in a background goroutine to avoid blocking card detection;
-// [i] can show the quick result while the fuller lookup is still running.
+// A quick lookup supplies the disk ID at arrival when available; details follow
+// in the background for the info display. Neither the ID nor the brand hint
+// is how later reads verify the card: they use card.Source.
 func buildCard(path, name string) *Card {
 	return buildCardWithHardware(path, name, QuickHardwareInfo, GetHardwareInfo)
 }

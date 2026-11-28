@@ -18,7 +18,8 @@ func NewDetector() *Detector {
 	}
 }
 
-// Start begins monitoring for card insertion/removal.
+// Start reports that detection is unavailable. This stub keeps other
+// packages buildable; a successful cross-build isn't runtime support.
 func (d *Detector) Start() error {
 	return fmt.Errorf("memory card detection not supported on this platform")
 }

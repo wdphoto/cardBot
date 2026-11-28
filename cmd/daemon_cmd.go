@@ -60,8 +60,9 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger) int {
 		OnCardInserted: func(path string) {
 			debugf("card insert callback: mount=%q", path)
 
-			// Strict single-instance guard: if any other cardbot process is running,
-			// do not auto-launch a second interactive instance.
+			// Avoid opening a second terminal when another cardbot is visible.
+			// This process-list check is advisory (even a lookup error only
+			// warns); the lock in daemon.Run protects the watcher itself.
 			hasOther, checkErr := instance.HasOtherProcess(processName, os.Getpid())
 			if checkErr != nil {
 				fmt.Fprintf(os.Stderr, "%s Warning: single-instance check failed (%v)\n", term.DimTS(term.Ts()), checkErr)

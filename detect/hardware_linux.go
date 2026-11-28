@@ -27,7 +27,7 @@ type HardwareInfo struct {
 	// Block size
 	BlockSize int64
 
-	// Device path (e.g., "/dev/mmcblk0p1")
+	// Mount source with any /dev/ prefix removed (e.g., "mmcblk0p1").
 	DevicePath string
 
 	// Parent device (e.g., "mmcblk0")
@@ -60,7 +60,7 @@ func (h *HardwareInfo) DiskID() string {
 }
 
 // QuickHardwareInfo returns a minimal HardwareInfo with just the DevicePath populated.
-// Fast enough to call synchronously — reads from sysfs.
+// This synchronous lookup only reads /proc/mounts; sysfs enrichment can wait.
 func QuickHardwareInfo(mountPath string) *HardwareInfo {
 	info := &HardwareInfo{}
 	if device, err := findBlockDevice(mountPath); err == nil {

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Manual macOS QA: insertions can open real terminal windows. For repeatable
+# cooldown checks without mounts or sleep/wake, see daemon/daemon_test.go.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

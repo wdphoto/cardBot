@@ -23,7 +23,8 @@ func unescapeMountField(s string) string {
 }
 
 // parseMountLine splits one /proc/mounts line into its device and (unescaped)
-// mount path. It returns ok=false for lines without at least two fields.
+// mount path. Split before unescaping so a space inside a mount name never
+// becomes a field separator. This pure parser can be tested without /proc.
 func parseMountLine(line string) (device, path string, ok bool) {
 	fields := strings.Fields(line)
 	if len(fields) < 2 {

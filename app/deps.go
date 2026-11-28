@@ -13,7 +13,8 @@ import (
 )
 
 // cardDetector is the app-facing detector contract.
-// Defined at the consumer side to keep integration points testable.
+// A fake can send arrival/removal events into the real App.Run loop without
+// polling host volumes or invoking an OS eject command.
 type cardDetector interface {
 	Start() error
 	Stop()
