@@ -21,6 +21,7 @@ func fprintVerboseSettings(w io.Writer, cfg *config.Config, cfgPath string) {
 	fmt.Fprintf(w, "  Buffer       %d KB\n", cfg.Advanced.BufferSizeKB)
 	fmt.Fprintf(w, "  Workers      %d\n", cfg.Advanced.ExifWorkers)
 	fmt.Fprintf(w, "  Colors       %s\n", boolEnabled(cfg.Output.Color))
+	fmt.Fprintf(w, "  Updates      %s\n", boolEnabled(cfg.Advanced.CheckUpdates))
 	fmt.Fprintf(w, "  Daemon       %s\n", boolEnabled(cfg.Daemon.Enabled))
 	if cfg.Daemon.Enabled {
 		fmt.Fprintf(w, "  Login        %s\n", boolEnabled(cfg.Daemon.StartAtLogin))

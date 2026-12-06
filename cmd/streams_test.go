@@ -78,10 +78,11 @@ func TestStartupPresentationUsesOnlyDiagnosticStream(t *testing.T) {
 			}
 			var out, errs bytes.Buffer
 			deps := startupDeps{
-				folder:      func(context.Context, string) (string, error) { t.Fatal("unexpected picker"); return "", nil },
-				other:       func(context.Context, string, int) (bool, error) { return false, nil },
-				syncLogin:   func(context.Context, *config.Config, *term.Presentation) { t.Fatal("unexpected login change") },
-				checkUpdate: func(context.Context, *cblog.Logger, string) (string, error) { return "", nil },
+				folder:        func(context.Context, string) (string, error) { t.Fatal("unexpected picker"); return "", nil },
+				other:         func(context.Context, string, int) (bool, error) { return false, nil },
+				openLog:       func(string) (*cblog.Logger, error) { t.Fatal("unexpected log open"); return nil, nil },
+				recordVersion: func(string, string) error { t.Fatal("unexpected version write"); return nil },
+				checkUpdate:   func(context.Context, *cblog.Logger, string) (string, error) { return "", nil },
 				session: func(_ context.Context, c app.Config, _ string) error {
 					c.UI.Printf("%s Fixture card ready\n", c.UI.Timestamp("fixture"))
 					c.UI.Redraw("progress")

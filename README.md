@@ -75,25 +75,27 @@ Start cardBot:
 cardbot
 ```
 
-For read-only analysis and copy previews (no media copies or `.cardbot` writes):
+For local analysis and copy previews (no media copies or `.cardbot` writes):
 
 ```bash
 cardbot --dry-run "/Volumes/Your Card"
 ```
 
-Copy commands become previews in this mode; `e` still ejects the card if requested. Quit with `Ctrl+C` to leave the card mounted.
+Copy commands become previews in this interactive session. Dry-run uses saved settings or in-memory defaults plus one-run overrides; it does not run first-time setup, open a log, stamp version metadata or check for updates. `e` still ejects the card **only if requested**. Quit with `Ctrl+C` to leave it mounted.
 
 Quit cardBot with `Ctrl+C` (or EOF in an interactive terminal). On SIGINT/SIGTERM, cardBot cancels work, waits for owned copy/scan cleanup and exits with status 130/143. Completed files are retained; interrupted partials are cleaned up only by their owner. A blocked kernel or device read can delay shutdown.
 
 `--timeout <duration>` sets an explicit operation deadline (for example `--timeout 20s`). The watcher has no default lifetime limit; daemon-management commands default to 30 seconds, self-update to 60 seconds, and the startup update lookup is capped at 5 seconds. OS helper calls have their own bounds.
 
-In a terminal, cardBot offers first-time setup if no config file is present. Cancelling the folder picker or reaching EOF during setup leaves settings unchanged. Pressing Enter on an offered default accepts it.
+In a normal terminal session (not dry-run), cardBot offers first-time setup if no config file is present. Cancelling the folder picker or reaching EOF during setup leaves settings unchanged. Pressing Enter on an offered default accepts it.
 
 The foreground session requires terminal stdin and stderr. With redirected input or `CI=true`, a bare `cardbot` prints help and exits; explicitly requested sessions (a card path, `--setup` or `--dry-run`) report usage error 2 rather than prompting. `--no-input` disables interaction, and `--interactive` can override CI only when the actual input and prompt streams are terminals. The daemon remains a separate headless watcher.
 
 The interactive presentation (including prompts, scan summaries and progress) is on stderr; stdout is reserved for requested command results such as `--version` and `daemon-status --json`. `--no-color`, `NO_COLOR`, `TERM=dumb` or the saved `output.color=false` preference disable styling and terminal redraws. Redirected diagnostics and unattended sessions do not animate.
 
-Update to the latest version:
+Normal foreground startup checks GitHub's latest-release metadata once to report available updates. This is a version lookup, not a media upload or an automatic installation. Use `cardbot --offline` to skip it for one session, or set `advanced.check_updates` to `false` in the saved JSON configuration (also applied by daemon-launched sessions). Dry-run always skips it. Offline mode does not otherwise disable normal session settings/logging. The watcher itself does not need an update check; `--daemon --offline` is rejected because it would not configure its child sessions.
+
+Update explicitly to the latest version (requires network access):
 
 ```bash
 cardbot self-update
@@ -106,7 +108,9 @@ To run the setup again:
 cardbot --setup
 ```
 
-Resetting removes the saved settings file. Confirm that deliberately with `cardbot --reset --yes`. Reset cannot be combined with a card target, dry-run or another action; conflicting modes and invalid flags exit with status 2.
+Setup changes destination and naming settings, not the login job. Use `cardbot install-daemon` or `cardbot uninstall-daemon` for explicit login-agent management.
+
+Resetting removes the saved settings file (not the login job). Confirm that deliberately with `cardbot --reset --yes`. Reset cannot be combined with a card target, dry-run or another action; conflicting modes and invalid flags exit with status 2.
 
 
 ## Commands

@@ -77,6 +77,7 @@ type Advanced struct {
 	ExifWorkers  int    `json:"exif_workers"`
 	LogFile      string `json:"log_file"`
 	VerifyMode   string `json:"verify_mode"`
+	CheckUpdates bool   `json:"check_updates"`
 }
 
 // Defaults returns a Config populated with built-in defaults.
@@ -104,6 +105,7 @@ func Defaults() *Config {
 			ExifWorkers:  4,
 			LogFile:      "~/.cardbot/cardbot.log",
 			VerifyMode:   VerifySize,
+			CheckUpdates: true,
 		},
 	}
 }

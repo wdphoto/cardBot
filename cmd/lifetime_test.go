@@ -105,9 +105,10 @@ func TestStartupCancellationStopsBeforeSession(t *testing.T) {
 	defer cancel()
 	var out bytes.Buffer
 	deps := startupDeps{
-		folder:    func(context.Context, string) (string, error) { t.Fatal("unexpected picker"); return "", nil },
-		other:     func(context.Context, string, int) (bool, error) { return false, nil },
-		syncLogin: func(context.Context, *config.Config, *term.Presentation) { t.Fatal("unexpected login change") },
+		folder:        func(context.Context, string) (string, error) { t.Fatal("unexpected picker"); return "", nil },
+		other:         func(context.Context, string, int) (bool, error) { return false, nil },
+		openLog:       func(string) (*cblog.Logger, error) { t.Fatal("unexpected log open"); return nil, nil },
+		recordVersion: func(string, string) error { t.Fatal("unexpected version write"); return nil },
 		checkUpdate: func(c context.Context, _ *cblog.Logger, _ string) (string, error) {
 			cancel()
 			return "", c.Err()

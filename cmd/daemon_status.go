@@ -122,18 +122,16 @@ func collectDaemonStatusReportWith(ctx context.Context, opts daemonStatusOptions
 		LaunchAgent:         daemonStatusLAReport{Supported: runtime.GOOS == "darwin"},
 	}
 
-	cfg := config.Defaults()
-	cfgPath, cfgPathErr := config.Path()
-	if cfgPathErr != nil {
-		report.ConfigPathError = cfgPathErr.Error()
+	saved := readSavedSettings()
+	cfg := saved.cfg
+	if saved.pathErr != nil {
+		report.ConfigPathError = saved.pathErr.Error()
 	} else {
-		report.ConfigPath = cfgPath
-		loaded, warnings, loadErr := config.Load(cfgPath)
-		if loadErr != nil {
-			report.ConfigLoadError = loadErr.Error()
+		report.ConfigPath = saved.path
+		if saved.loadErr != nil {
+			report.ConfigLoadError = saved.loadErr.Error()
 		} else {
-			cfg = loaded
-			report.ConfigWarnings = warnings
+			report.ConfigWarnings = saved.warnings
 		}
 	}
 

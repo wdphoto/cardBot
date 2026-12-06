@@ -6,6 +6,7 @@
 - Require terminal input and prompts for foreground sessions; unattended calls never start setup, and cancelled/EOF setup does not save settings.
 - Reserve stdout for requested command results and render the session on stderr. Respect terminal capabilities, no-color settings and CI when styling and animating output.
 - Propagate command cancellation through setup, startup, daemon helpers and update; report SIGINT/SIGTERM as 130/143, support operation timeouts, and stop before publishing a cancelled update.
+- Add `--offline` and saved `advanced.check_updates`; dry-run no longer writes startup settings/log/version metadata or checks GitHub. Setup no longer synchronizes login jobs.
 
 ## 0.0.11
 

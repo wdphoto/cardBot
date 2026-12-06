@@ -146,6 +146,29 @@ func TestLoadWithStatus(t *testing.T) {
 
 func ptrString(s string) *string { return &s }
 
+func TestCheckUpdatesDefaultAndSavedPreference(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		want   bool
+	}{
+		{`{"advanced":{"verify_mode":"full"}}`, true},
+		{`{"advanced":{"check_updates":false}}`, false},
+		{`{"advanced":{"check_updates":true}}`, true},
+	} {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := os.WriteFile(path, []byte(tc.source), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, _, err := Load(path)
+		if err != nil || cfg.Advanced.CheckUpdates != tc.want {
+			t.Fatalf("loaded=%+v err=%v", cfg, err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != tc.source {
+			t.Fatalf("read modified settings: %q %v", got, err)
+		}
+	}
+}
+
 func TestSave_IsAtomicAndRestrictsPermissions(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.json")

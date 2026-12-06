@@ -43,12 +43,12 @@ func TestSetupRequiresKnownLoadAndSuccessfulSave(t *testing.T) {
 				status = got
 			}
 			var out bytes.Buffer
-			prompted, synced := false, false
+			prompted := false
 			prompt := func(s string) (string, error) { prompted = true; return s, nil }
-			err := persistSetup(context.Background(), config.Defaults(), path, status, prompt, prompt, func(*config.Config) { synced = true }, &out)
-			if (err == nil) != tc.wantSave || prompted != tc.wantPrompt || synced != tc.wantSave ||
+			err := persistSetup(context.Background(), config.Defaults(), path, status, prompt, prompt, &out)
+			if (err == nil) != tc.wantSave || prompted != tc.wantPrompt ||
 				strings.Contains(out.String(), "Setup saved.") != tc.wantSave {
-				t.Fatalf("prompted=%v synced=%v out=%q err=%v", prompted, synced, out.String(), err)
+				t.Fatalf("prompted=%v out=%q err=%v", prompted, out.String(), err)
 			}
 			if tc.wantSave {
 				if _, _, st, err := config.LoadWithStatus(path); err != nil || st != config.LoadValid {
@@ -59,17 +59,16 @@ func TestSetupRequiresKnownLoadAndSuccessfulSave(t *testing.T) {
 	}
 }
 
-func TestSetupEOFDoesNotSaveOrSync(t *testing.T) {
+func TestSetupEOFDoesNotSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	var out bytes.Buffer
-	synced := false
 	in := bufio.NewReader(strings.NewReader(""))
 	prompt := func(s string) (string, error) { return promptDestinationReadlineIO(context.Background(), s, in, &out) }
-	if err := persistSetup(context.Background(), config.Defaults(), path, config.LoadMissing, prompt, prompt, func(*config.Config) { synced = true }, &out); err == nil {
+	if err := persistSetup(context.Background(), config.Defaults(), path, config.LoadMissing, prompt, prompt, &out); err == nil {
 		t.Fatal("EOF was treated as consent to save")
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) || synced || strings.Contains(out.String(), "Setup saved.") {
-		t.Fatalf("cancelled setup changed state: %v synced=%v out=%q", err, synced, out.String())
+	if _, err := os.Stat(path); !os.IsNotExist(err) || strings.Contains(out.String(), "Setup saved.") {
+		t.Fatalf("cancelled setup changed state: %v out=%q", err, out.String())
 	}
 }
 
@@ -85,16 +84,14 @@ func TestCancelledNamingLeavesExistingSettingsUntouched(t *testing.T) {
 	}
 	oldDestination := cfg.Destination.Path
 	var out bytes.Buffer
-	synced := false
 	if err := persistSetup(context.Background(), cfg, path, config.LoadValid,
 		func(string) (string, error) { return "/different/destination", nil },
-		func(string) (string, error) { return "", io.EOF },
-		func(*config.Config) { synced = true }, &out); err == nil {
+		func(string) (string, error) { return "", io.EOF }, &out); err == nil {
 		t.Fatal("cancelled naming saved settings")
 	}
 	after, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(before, after) || cfg.Destination.Path != oldDestination || synced || strings.Contains(out.String(), "Setup saved.") {
-		t.Fatalf("cancel changed settings: err=%v synced=%v out=%q", err, synced, out.String())
+	if err != nil || !bytes.Equal(before, after) || cfg.Destination.Path != oldDestination || strings.Contains(out.String(), "Setup saved.") {
+		t.Fatalf("cancel changed settings: err=%v out=%q", err, out.String())
 	}
 }
 

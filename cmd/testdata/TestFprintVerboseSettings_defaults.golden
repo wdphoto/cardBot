@@ -6,5 +6,6 @@
   Buffer       256 KB
   Workers      4
   Colors       enabled
+  Updates      enabled
   Daemon       disabled
 

@@ -1,16 +1,12 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 
 	"github.com/wdphoto/cardBot/config"
-	"github.com/wdphoto/cardBot/launch"
-	"github.com/wdphoto/cardBot/term"
 )
 
 // validateDaemonConfig keeps headless startup out of interactive setup and
@@ -102,43 +98,6 @@ func daemonLaunchHint(err error) string {
 		return "Grant Full Disk Access to cardBot and your terminal app in macOS System Settings → Privacy & Security → Full Disk Access."
 	}
 	return ""
-}
-
-func syncDaemonAutoStartFromConfig(ctx context.Context, cfg *config.Config, ui *term.Presentation) {
-	if runtime.GOOS != "darwin" || ctx.Err() != nil {
-		return
-	}
-
-	if cfg == nil {
-		return
-	}
-
-	if cfg.Daemon.Enabled && cfg.Daemon.StartAtLogin {
-		// Always (re)install from setup to keep LaunchAgent ProgramArguments
-		// aligned with the current cardbot binary path and avoid stale wrappers.
-		exe, err := os.Executable()
-		if err != nil {
-			ui.Printf("Warning: could not determine executable path for launch agent install: %v\n", err)
-			return
-		}
-		if _, err := launch.Install(ctx, exe); err != nil {
-			ui.Printf("Warning: could not install launch agent: %v\n", err)
-			return
-		}
-		ui.Printf("%s Start-at-login enabled\n", ui.Timestamp(term.Ts()))
-		return
-	}
-
-	if st, err := launch.CurrentStatus(ctx); err == nil && !st.Installed && !st.Loaded {
-		ui.Printf("%s Start-at-login already disabled\n", ui.Timestamp(term.Ts()))
-		return
-	}
-
-	if _, err := launch.Uninstall(ctx); err != nil {
-		ui.Printf("Warning: could not uninstall launch agent: %v\n", err)
-		return
-	}
-	ui.Printf("%s Start-at-login disabled\n", ui.Timestamp(term.Ts()))
 }
 
 var errNoDaemonPrefs = errors.New("no saved daemon preferences")

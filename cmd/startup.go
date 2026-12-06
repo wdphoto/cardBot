@@ -23,11 +23,12 @@ import (
 // The startup seams keep the actual stream/setting order testable without a
 // picker, process-list lookup, network connection or attached card.
 type startupDeps struct {
-	folder      func(context.Context, string) (string, error)
-	other       func(context.Context, string, int) (bool, error)
-	checkUpdate func(context.Context, *cblog.Logger, string) (string, error)
-	syncLogin   func(context.Context, *config.Config, *term.Presentation)
-	session     func(context.Context, app.Config, string) error
+	folder        func(context.Context, string) (string, error)
+	other         func(context.Context, string, int) (bool, error)
+	checkUpdate   func(context.Context, *cblog.Logger, string) (string, error)
+	openLog       func(string) (*cblog.Logger, error)
+	recordVersion func(string, string) error
+	session       func(context.Context, app.Config, string) error
 }
 
 func defaultStartupDeps() startupDeps {
@@ -37,7 +38,8 @@ func defaultStartupDeps() startupDeps {
 		checkUpdate: func(ctx context.Context, logger *cblog.Logger, version string) (string, error) {
 			return app.MaybeCheckForUpdate(ctx, logger, version, update.CheckLatest)
 		},
-		syncLogin: syncDaemonAutoStartFromConfig,
+		openLog:       cblog.Open,
+		recordVersion: config.RecordVersion,
 		session: func(ctx context.Context, settings app.Config, lastTS string) error {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -62,27 +64,17 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	if ctx.Err() != nil {
 		return 1
 	}
-	cfgPath, err := config.Path()
-	if err != nil {
-		fmt.Fprintf(streams.errOut, "Warning: could not determine config path: %v\n", err)
-		cfgPath = ""
+	saved := readSavedSettings()
+	cfg, cfgPath, cfgStatus := saved.cfg, saved.path, saved.status
+	if saved.pathErr != nil {
+		fmt.Fprintf(streams.errOut, "Warning: could not determine config path: %v\n", saved.pathErr)
 	}
-
-	var cfg *config.Config
-	var cfgWarnings []string
-	var cfgStatus config.LoadStatus
-	if cfgPath != "" {
-		cfg, cfgWarnings, cfgStatus, err = config.LoadWithStatus(cfgPath)
-		if err != nil {
-			if opts.Daemon || opts.Setup {
-				fmt.Fprintf(streams.errOut, "Error: could not load saved config: %v\n", err)
-				return 1
-			}
-			fmt.Fprintf(streams.errOut, "Warning: %s — using defaults\n", term.FriendlyErr(err))
-			cfg = config.Defaults()
+	if saved.loadErr != nil {
+		if opts.Daemon || opts.Setup {
+			fmt.Fprintf(streams.errOut, "Error: could not load saved config: %v\n", saved.loadErr)
+			return 1
 		}
-	} else {
-		cfg = config.Defaults()
+		fmt.Fprintf(streams.errOut, "Warning: %s — using defaults\n", term.FriendlyErr(saved.loadErr))
 	}
 	if opts.Daemon {
 		if err := validateDaemonConfig(cfgPath, cfgStatus); err != nil {
@@ -97,14 +89,18 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 		return 1
 	}
 	ui := streams.presentation(cfg.Output.Color, opts.Daemon || opts.NoInput)
-	input := bufio.NewReader(streams.in)
-	if opts.Setup || (cfgPath != "" && cfgStatus == config.LoadMissing) {
+	var input *bufio.Reader
+	if !opts.Daemon {
+		input = bufio.NewReader(streams.in)
+	}
+	// A preview session uses defaults/overrides in memory, even on a fresh
+	// install. It never acquires permission to save settings or start logging.
+	if !opts.DryRun && (opts.Setup || (cfgPath != "" && cfgStatus == config.LoadMissing)) {
 		prompter := app.NewSetupPrompter(ctx, input, ui)
 		destination := func(defaultPath string) (string, error) {
 			return promptDestinationWithIO(ctx, defaultPath, input, ui, deps.folder)
 		}
-		if err := persistSetup(ctx, cfg, cfgPath, cfgStatus, destination, prompter.PromptNamingMode,
-			func(cfg *config.Config) { deps.syncLogin(ctx, cfg, ui) }, ui); err != nil {
+		if err := persistSetup(ctx, cfg, cfgPath, cfgStatus, destination, prompter.PromptNamingMode, ui); err != nil {
 			ui.Printf("Error: %v\n", err)
 			return 1
 		}
@@ -116,13 +112,18 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	}
 	// Effective one-run overrides must never be persisted by version stamping.
 	applyConfigOverrides(cfg, v, flags)
+	cfg.Output.Color = ui.ColorEnabled()
+	if opts.Offline || opts.DryRun {
+		cfg.Advanced.CheckUpdates = false
+	}
 	var logger *cblog.Logger
-	if cfg.Advanced.LogFile != "" {
+	if !opts.DryRun && cfg.Advanced.LogFile != "" {
 		logPath, expandErr := config.ExpandPath(cfg.Advanced.LogFile)
 		if expandErr != nil {
 			ui.Printf("Warning: could not expand log path: %s\n", term.FriendlyErr(expandErr))
 		} else {
-			logger, err = cblog.Open(logPath)
+			var err error
+			logger, err = deps.openLog(logPath)
 			if err != nil {
 				ui.Printf("Warning: could not open log file: %s\n", term.FriendlyErr(err))
 			} else {
@@ -163,7 +164,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	if ctx.Err() != nil {
 		return 1
 	}
-	for _, warning := range cfgWarnings {
+	for _, warning := range saved.warnings {
 		ui.Printf("%s Warning: %s\n", ui.Timestamp(term.Ts()), warning)
 		if logger != nil {
 			logger.Printf("Warning: %s", warning)
@@ -188,7 +189,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	}
 	ui.CompleteLine("%s %s ✓", ui.Timestamp(ts1), startupMessage(info.Version))
 
-	if last := cfg.Meta.LastSeenVersion; last != info.Version {
+	if last := cfg.Meta.LastSeenVersion; !opts.DryRun && last != info.Version {
 		if last != "" {
 			if bullets := parseChangelogSection(info.Changelog, info.Version); len(bullets) > 0 {
 				fprintChangelog(ui, bullets)
@@ -198,7 +199,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 			if ctx.Err() != nil {
 				return 1
 			}
-			if err := config.RecordVersion(cfgPath, info.Version); err != nil {
+			if err := deps.recordVersion(cfgPath, info.Version); err != nil {
 				ui.Printf("Warning: could not record current version: %v\n", err)
 			}
 		}
@@ -212,25 +213,38 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	if ts2 == ts1 {
 		prefix = indent
 	}
-	s := ui.StartSpinner(prefix + " Checking for updates ")
-	if s == nil {
-		ui.Printf("%s Checking for updates…\n", prefix)
-	}
-	latest, updateErr := deps.checkUpdate(ctx, logger, info.Version)
-	if s != nil {
-		s.Stop()
-	}
 	if ctx.Err() != nil {
 		return 1
 	}
-	mark := "✓"
-	if updateErr != nil {
-		mark = "✗ NO SIGNAL"
-	}
-	ui.CompleteLine("%s Checking for updates %s", prefix, mark)
-	if latest != "" && updateErr == nil {
-		ui.Printf("%s UPDATE AVAILABLE (v%s)\n", indent, latest)
-		ui.Printf("%s Run 'cardbot self-update'\n", indent)
+	if !cfg.Advanced.CheckUpdates {
+		reason := "disabled in settings"
+		if opts.DryRun {
+			reason = "dry-run"
+		} else if opts.Offline {
+			reason = "offline"
+		}
+		ui.Printf("%s Checking for updates — skipped (%s)\n", prefix, reason)
+	} else {
+		s := ui.StartSpinner(prefix + " Checking for updates ")
+		if s == nil {
+			ui.Printf("%s Checking for updates…\n", prefix)
+		}
+		latest, updateErr := deps.checkUpdate(ctx, logger, info.Version)
+		if s != nil {
+			s.Stop()
+		}
+		if ctx.Err() != nil {
+			return 1
+		}
+		mark := "✓"
+		if updateErr != nil {
+			mark = "✗ NO SIGNAL"
+		}
+		ui.CompleteLine("%s Checking for updates %s", prefix, mark)
+		if latest != "" && updateErr == nil {
+			ui.Printf("%s UPDATE AVAILABLE (v%s)\n", indent, latest)
+			ui.Printf("%s Run 'cardbot self-update'\n", indent)
+		}
 	}
 	if opts.DryRun {
 		ui.Printf("%s Dry-run mode — no files will be copied\n", ui.Timestamp(term.Ts()))

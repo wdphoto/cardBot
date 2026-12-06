@@ -44,6 +44,9 @@ func validateRootInvocation(cmd *cobra.Command, args []string, opts *interactive
 	if opts.Interactive && (opts.Daemon || opts.Reset || opts.Version) {
 		return invalid("--interactive is only for a foreground card session")
 	}
+	if opts.Daemon && opts.Offline {
+		return invalid("--offline does not configure daemon-launched sessions; set advanced.check_updates=false in saved settings")
+	}
 	if opts.Reset && !opts.Yes {
 		return invalid("reset deletes saved settings; use --reset --yes to confirm")
 	}

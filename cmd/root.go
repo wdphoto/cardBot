@@ -37,6 +37,7 @@ type interactiveOptions struct {
 	Daemon        bool
 	Interactive   bool
 	NoInput       bool
+	Offline       bool
 	TargetPathB64 string
 	TargetPath    string
 }
@@ -139,6 +140,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	}
 	root.SetFlagErrorFunc(invocationError)
 	root.PersistentFlags().Bool("no-color", false, "disable colors and terminal redraws")
+	root.PersistentFlags().BoolVar(&opts.Offline, "offline", false, "skip foreground release checks; local queries need no network")
 
 	flags := root.Flags()
 	flags.BoolVar(&opts.Version, "version", false, "print version and exit")
@@ -190,7 +192,15 @@ func newSelfUpdateCommand(info BuildInfo) *cobra.Command {
 		Short:         "Update cardbot to the latest release",
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		Args:          noArgs("self-update"),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := noArgs("self-update")(cmd, args); err != nil {
+				return err
+			}
+			if offline, _ := cmd.Flags().GetBool("offline"); offline {
+				return invocationError(cmd, fmt.Errorf("self-update needs a network connection; omit --offline"))
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := app.RunSelfUpdate(cmd.Context(), info.Version, cmd.OutOrStdout(), commandPresentation(cmd)); code != 0 {
 				return silentExit(code)
