@@ -9,19 +9,30 @@ on:
 permissions:
   contents: read
 
+env:
+  CARDBOT_TEST_LIVE_DETECTOR: '0'
+  STATICCHECK_VERSION: v0.8.2
+  GOVULNCHECK_VERSION: v1.10.0
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - name: Run tests
-        run: go test -race ./...
+      - name: Run uncached race tests
+        run: make test
+
+      - name: Synthetic terminal lifecycle
+        run: python3 scripts/qa_cli_terminal.py
 
       - name: Vet
         run: go vet ./...
@@ -31,11 +42,13 @@ jobs:
 
       - name: Staticcheck
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@v0.7.0
+          go install honnef.co/go/tools/cmd/staticcheck@"$STATICCHECK_VERSION"
           staticcheck ./...
 
-      - name: Vulnerability scan
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+      - name: Vulnerability scan (release build)
+        env:
+          CGO_ENABLED: 0
+        run: go run golang.org/x/vuln/cmd/govulncheck@"$GOVULNCHECK_VERSION" ./...
 
       - name: Check release version policy
         run: bash scripts/qa_release_version.sh
@@ -43,10 +56,10 @@ jobs:
       - name: Check shell scripts
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
-          curl -fsSL -o /tmp/shellcheck.tar.xz https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
-          echo '8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  /tmp/shellcheck.tar.xz' | sha256sum -c -
+          curl -fsSL -o /tmp/shellcheck.tar.xz https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz
+          echo '28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754  /tmp/shellcheck.tar.xz' | sha256sum -c -
           tar -xJf /tmp/shellcheck.tar.xz -C /tmp
-          /tmp/shellcheck-v0.11.0/shellcheck scripts/*.sh
+          /tmp/shellcheck-v0.12.0/shellcheck scripts/*.sh
 
       - name: Build (smoke test)
         run: |
@@ -60,6 +73,7 @@ jobs:
 
   release-targets:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         include:
@@ -70,7 +84,9 @@ jobs:
           - { goos: windows, goarch: amd64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Cross-build
@@ -82,16 +98,17 @@ jobs:
 
   artifact-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Create tiny artifact fixture
         run: printf 'cardbot artifact QA\n' > cardbot-qa.txt
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cardbot-artifact-qa
           path: cardbot-qa.txt
           retention-days: 1
           if-no-files-found: error
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cardbot-artifact-qa
           path: artifact-result
@@ -101,17 +118,54 @@ jobs:
 
   native-macos-detector:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Test default macOS build
+        run: make test
+
+      - name: Synthetic terminal lifecycle
+        run: python3 scripts/qa_cli_terminal.py
+
+      - name: Vet and Staticcheck (macOS)
+        run: |
+          go vet ./...
+          go install honnef.co/go/tools/cmd/staticcheck@"$STATICCHECK_VERSION"
+          staticcheck ./...
+          staticcheck -tags cardbot_native ./detect
+
+      - name: Vulnerability scan (release build)
         env:
-          CARDBOT_TEST_LIVE_DETECTOR: '0'
-        run: go test -race ./...
+          CGO_ENABLED: 0
+        run: go run golang.org/x/vuln/cmd/govulncheck@"$GOVULNCHECK_VERSION" ./...
 
       - name: Build and test opt-in native detector
         env:
           CARDBOT_TEST_LIVE_DETECTOR: '1' # Hosted runner only, not local attached cards.
-        run: go test -race -tags cardbot_native ./detect
+        run: go test -race -count=1 -tags cardbot_native ./detect
+
+  gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    needs: [test, release-targets, artifact-smoke, native-macos-detector]
+    if: ${{ always() }}
+    steps:
+      - name: Require every verification job to succeed
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          TARGETS_RESULT: ${{ needs['release-targets'].result }}
+          ARTIFACT_RESULT: ${{ needs['artifact-smoke'].result }}
+          MACOS_RESULT: ${{ needs['native-macos-detector'].result }}
+        run: |
+          printf 'Linux tests: %s\nRelease targets: %s\nArtifact smoke: %s\nmacOS: %s\n' \
+            "$TEST_RESULT" "$TARGETS_RESULT" "$ARTIFACT_RESULT" "$MACOS_RESULT"
+          for result in "$TEST_RESULT" "$TARGETS_RESULT" "$ARTIFACT_RESULT" "$MACOS_RESULT"; do
+            test "$result" = success || exit 1
+          done
