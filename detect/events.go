@@ -60,16 +60,3 @@ func (s *cardStream) observe(e Event) bool {
 		return false
 	}
 }
-func (s *cardStream) removeMissing(present map[string]bool) {
-	s.mu.Lock()
-	var missing []string
-	for path := range s.cards {
-		if !present[path] {
-			missing = append(missing, path)
-		}
-	}
-	s.mu.Unlock()
-	for _, path := range missing {
-		s.observe(Event{RemovedPath: path})
-	}
-}
