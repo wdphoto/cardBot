@@ -161,8 +161,10 @@ func (a *App) Printf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	a.ui.Print(msg)
 	if a.logger != nil {
-		// Caller already includes [timestamp] in the message, so write raw.
-		a.logger.Raw(strings.TrimRight(msg, "\n"))
+		// Mirrored diagnostics may include the renderer's dim timestamp.
+		// A file is not a terminal; keep its ordinary log lines unstyled.
+		plain := strings.ReplaceAll(strings.ReplaceAll(msg, "\033[2m", ""), term.Reset, "")
+		a.logger.Raw(strings.TrimRight(plain, "\n"))
 	}
 }
 

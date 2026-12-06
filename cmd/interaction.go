@@ -35,8 +35,9 @@ func (s commandStreams) presentation(preferColor, unattended bool) *term.Present
 	return term.NewPresentation(s.errOut, term.StyleFor(s.capabilities.Stderr, preferColor, s.noColor, unattended || inCI()))
 }
 
+// Finite commands do not need to load saved UI preferences or animate.
 func commandPresentation(cmd *cobra.Command) *term.Presentation {
-	return (rootRuntime{detect: term.Detect}).streams(cmd).presentation(true, true)
+	return term.NewPresentation(cmd.ErrOrStderr(), term.Style{})
 }
 
 func inCI() bool {

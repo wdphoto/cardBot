@@ -143,7 +143,7 @@ func TestEffectiveOfflineAndSavedUpdatePreference(t *testing.T) {
 				t.Fatalf("code=%d started=%v checks=%d output=%q", code, started, checks, errs.String())
 			}
 			loaded, _, err := config.Load(path)
-			if err != nil || loaded.Advanced.CheckUpdates != tc.savedCheck || loaded.Meta.LastSeenVersion != "test" {
+			if err != nil || loaded.Advanced.CheckUpdates != tc.savedCheck || !loaded.Output.Color || loaded.Meta.LastSeenVersion != "test" {
 				t.Fatalf("saved settings=%+v err=%v", loaded, err)
 			}
 			if !tc.wantCheck && !strings.Contains(errs.String(), "skipped (") {

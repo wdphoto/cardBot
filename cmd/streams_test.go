@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -99,7 +98,7 @@ func TestStartupPresentationUsesOnlyDiagnosticStream(t *testing.T) {
 			}
 			for _, want := range []string{"Starting cardBot vtest", "Checking for updates", "Fixture card ready"} {
 				if !strings.Contains(got, want) {
-					t.Fatal(fmt.Sprintf("missing %q: %s", want, got))
+					t.Fatalf("missing %q: %s", want, got)
 				}
 			}
 		})

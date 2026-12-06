@@ -9,7 +9,7 @@ import (
 )
 
 func invocationError(cmd *cobra.Command, err error) error {
-	return usageError(fmt.Errorf("%w\nSee '%s --help'.", err, cmd.CommandPath()))
+	return usageError(fmt.Errorf("%w\nSee '%s --help'", err, cmd.CommandPath()))
 }
 
 // Validate after parsing flags but before any RunE side effects. Use the

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/wdphoto/cardBot/analyze"
+	"github.com/wdphoto/cardBot/cblog"
 	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/detect"
 	"github.com/wdphoto/cardBot/fsutil"
@@ -314,6 +315,24 @@ func TestPrintf(t *testing.T) {
 	})
 	if out != "hello world" {
 		t.Fatalf("Printf output = %q, want %q", out, "hello world")
+	}
+}
+
+func TestMirroredDiagnosticLogIsPlain(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cardbot.log")
+	logger, err := cblog.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	a := New(Config{Cfg: config.Defaults(), Logger: logger, UI: term.NewPresentation(&out, term.Style{Color: true})})
+	a.Printf("%s fixture warning\n", a.TsPrefix())
+	if err := logger.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || bytes.Contains(data, []byte("\x1b")) || !strings.Contains(out.String(), "\x1b") || !strings.Contains(string(data), "fixture warning") {
+		t.Fatalf("UI=%q log=%q err=%v", out.String(), data, err)
 	}
 }
 

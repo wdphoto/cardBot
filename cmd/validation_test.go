@@ -131,6 +131,24 @@ func TestValidInvocationReachesDispatch(t *testing.T) {
 	}
 }
 
+func TestEndOfFlagsTreatsCommandNameAsTarget(t *testing.T) {
+	root := NewRootCommand(BuildInfo{})
+	called := false
+	root.RunE = func(_ *cobra.Command, args []string) error {
+		called = len(args) == 1 && args[0] == "self-update"
+		return nil
+	}
+	for _, child := range root.Commands() {
+		child.RunE = func(*cobra.Command, []string) error { t.Fatal("token after -- dispatched a subcommand"); return nil }
+	}
+	root.SetArgs([]string{"--", "self-update"})
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	if err := root.Execute(); err != nil || !called {
+		t.Fatalf("target dispatch=%v err=%v", called, err)
+	}
+}
+
 func TestVersionAndHelpAreReadOnly(t *testing.T) {
 	path := isolatedDaemonConfigPath(t)
 	for _, tc := range []struct {
