@@ -38,7 +38,7 @@ For the surrounding code, read these files in pairs:
 
 | Question | Start here | Test to read alongside it |
 | --- | --- | --- |
-| Where does `--dest` take effect without changing my saved destination? | [CLI startup](cmd/root.go) applies overrides **after** setup; [RecordVersion](config/config.go) patches the saved JSON, not the effective config. | [Config persistence](cmd/config_persistence_test.go) |
+| Where does `--dest` take effect without changing my saved destination? | [CLI startup](cmd/startup.go) applies overrides **after** setup; [RecordVersion](config/config.go) patches the saved JSON, not the effective config. | [Config persistence](cmd/config_persistence_test.go) |
 | What if another card appears at the same mount path? | [App.Run](app/app.go) handles removal and copy completion; [Source.Open](fsutil/source.go) checks which directory was actually opened. | [Card replacement before the receipt](app/card_session_test.go) |
 | When is a file considered copied? | [copyToDir](cardcopy/copy.go) checks the partial before publishing the final name. The [on-card receipt](dotfile/dotfile.go) records an ingest, not a list of files still backed up. | [In-flight vs. completed bytes](cardcopy/progress_stream_test.go) |
 | Who does the copying at login? | The [watcher](daemon/daemon.go) reports an insertion. Its [CLI callback](cmd/daemon_cmd.go) requests a **separate foreground process**; the watcher doesn't ingest. | [Terminal launch arguments](launch/terminal_test.go) |

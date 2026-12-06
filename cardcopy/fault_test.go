@@ -44,7 +44,7 @@ func TestCopyStream_WriteFailures(t *testing.T) {
 type faultSource struct {
 	*bytes.Reader
 	readErr, seekErr error
-	onRead           func()
+	onRead, onSeek   func()
 }
 
 func (r *faultSource) Read(p []byte) (int, error) {
@@ -61,11 +61,14 @@ func (r *faultSource) Seek(offset int64, whence int) (int64, error) {
 	if r.seekErr != nil {
 		return 0, r.seekErr
 	}
+	if r.onSeek != nil {
+		r.onSeek()
+	}
 	return r.Reader.Seek(offset, whence)
 }
 
 func TestCopyToDir_FaultCleanup(t *testing.T) {
-	for _, name := range []string{"source error", "short source", "grown source", "seek error", "cancel during copy", "late conflict"} {
+	for _, name := range []string{"source error", "short source", "grown source", "seek error", "cancel during copy", "cancel during verification", "late conflict"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dest := t.TempDir()
@@ -74,6 +77,10 @@ func TestCopyToDir_FaultCleanup(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer root.Close()
+			const completed = "verified photo"
+			if err := copyToDir(context.Background(), root, "completed.NEF", strings.NewReader(completed), int64(len(completed)), make([]byte, 8192), nil, true); err != nil {
+				t.Fatal(err)
+			}
 			const sentinel = "another ingest owns this partial"
 			if err := root.WriteFile("unrelated.NEF.part", []byte(sentinel), 0o600); err != nil {
 				t.Fatal(err)
@@ -95,6 +102,11 @@ func TestCopyToDir_FaultCleanup(t *testing.T) {
 				src.seekErr, wantErr = syscall.EIO, syscall.EIO
 			case "cancel during copy":
 				src.onRead, wantErr = cancel, context.Canceled
+			case "cancel during verification":
+				// The rewind happens after writing the partial and before
+				// full read-back. Cancel on the subsequent source read.
+				src.onSeek = func() { src.onRead = cancel }
+				wantErr = context.Canceled
 			case "late conflict":
 				wantErr = ErrDestinationConflict
 				reader = &rewindReader{Reader: src.Reader, onRewind: func() {
@@ -115,7 +127,11 @@ func TestCopyToDir_FaultCleanup(t *testing.T) {
 			if err != nil || string(got) != sentinel {
 				t.Fatalf("unrelated partial changed: %q, %v", got, err)
 			}
-			wantEntries := 1
+			got, err = root.ReadFile("completed.NEF")
+			if err != nil || string(got) != completed {
+				t.Fatalf("completed file changed: %q, %v", got, err)
+			}
+			wantEntries := 2
 			if name == "late conflict" {
 				wantEntries++
 				got, err := root.ReadFile("IMG.NEF")
