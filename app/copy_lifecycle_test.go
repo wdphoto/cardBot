@@ -339,9 +339,7 @@ func testCopyRemovalQueue(t *testing.T, samePath bool) {
 
 	// A NEW card event while the old worker is still blocked must be queued,
 	// not started: the active-worker gate applies to card events too.
-	_ = captureStdout(t, func() {
-		a.handleCardEvent(card2)
-	})
+	a.handleCardEvent(card2)
 
 	a.mu.Lock()
 	current = a.currentCard
@@ -575,7 +573,7 @@ func TestCopyLifecycle_PreCancelledWorkerDoesNotAccessCard(t *testing.T) {
 	a.dryRun = false
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	output := captureStdout(t, func() {
+	output := captureAppOutput(t, a, func() {
 		a.copyFiltered(ctx, cancel, card, "all", a.cfg.Destination.Path, a.lastResult, 1)
 	})
 	if output != "" {

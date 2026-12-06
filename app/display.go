@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/wdphoto/cardBot/analyze"
@@ -22,16 +21,16 @@ func (a *App) printCardHeader(card *detect.Card, bodies, lenses []string) {
 	} else {
 		status = dotfile.Read(card.Path)
 	}
-	fmt.Printf("  Status:   %s\n", dotfile.FormatStatus(status))
+	a.ui.Printf("  Status:   %s\n", dotfile.FormatStatus(status))
 	if status.Copied {
-		fmt.Println("            Historical record only; current files may not be backed up.")
+		a.ui.Println("            Historical record only; current files may not be backed up.")
 	}
-	fmt.Printf("  Path:     %s\n", card.Path)
+	a.ui.Printf("  Path:     %s\n", card.Path)
 	var pct int64
 	if card.TotalBytes > 0 {
 		pct = (card.UsedBytes * 100) / card.TotalBytes
 	}
-	fmt.Printf("  Storage:  %s / %s (%d%%)\n",
+	a.ui.Printf("  Storage:  %s / %s (%d%%)\n",
 		fsutil.FormatBytes(card.UsedBytes),
 		fsutil.FormatBytes(card.TotalBytes),
 		pct)
@@ -42,13 +41,13 @@ func (a *App) printCardHeader(card *detect.Card, bodies, lenses []string) {
 		bodyLine = card.Brand
 	}
 	color, reset := "", ""
-	if a.cfg.Output.Color {
+	if a.ui.ColorEnabled() {
 		color = term.BrandColor(card.Brand)
 		reset = term.Reset
 	}
-	fmt.Printf("  Gear:     %s%s%s\n", color, bodyLine, reset)
+	a.ui.Printf("  Gear:     %s%s%s\n", color, bodyLine, reset)
 	for _, lens := range lenses {
-		fmt.Printf("            %s%s%s\n", color, lens, reset)
+		a.ui.Printf("            %s%s%s\n", color, lens, reset)
 	}
 }
 
@@ -61,7 +60,7 @@ func (a *App) printCardInfo(card *detect.Card, result *analyze.Result) {
 	a.printCardHeader(card, bodies, lenses)
 
 	if result != nil && result.Starred > 0 {
-		fmt.Printf("  Starred:  %s\n", term.FormatCount(result.Starred))
+		a.ui.Printf("  Starred:  %s\n", term.FormatCount(result.Starred))
 	}
 
 	if result != nil && result.FileCount > 0 {
@@ -76,30 +75,30 @@ func (a *App) printCardInfo(card *detect.Card, result *analyze.Result) {
 
 		for i, g := range result.Groups {
 			if i == 0 {
-				fmt.Printf("  Content:  ")
+				a.ui.Printf("  Content:  ")
 			} else {
-				fmt.Printf("            ")
+				a.ui.Printf("            ")
 			}
-			fmt.Printf("%s   %10s   %*s   %s\n",
+			a.ui.Printf("%s   %10s   %*s   %s\n",
 				g.Date,
 				fsutil.FormatBytes(g.Size),
 				countWidth,
 				term.FormatCount(g.FileCount),
 				strings.Join(g.Extensions, ", "))
 		}
-		fmt.Println()
-		fmt.Printf("  Total:    %s photos, %s videos, %s\n", term.FormatCount(result.PhotoCount), term.FormatCount(result.VideoCount), fsutil.FormatBytes(result.TotalSize))
+		a.ui.Println()
+		a.ui.Printf("  Total:    %s photos, %s videos, %s\n", term.FormatCount(result.PhotoCount), term.FormatCount(result.VideoCount), fsutil.FormatBytes(result.TotalSize))
 	} else {
-		fmt.Println("  Content:  (empty)")
+		a.ui.Println("  Content:  (empty)")
 	}
 
 	// Print config info (moved from startup, cleaner format)
-	fmt.Println()
-	fmt.Printf("  Copy to:  %s\n", config.ContractPath(a.cfg.Destination.Path))
-	fmt.Printf("  Naming:   %s\n", NamingModeLabel(a.cfg.Naming.Mode))
+	a.ui.Println()
+	a.ui.Printf("  Copy to:  %s\n", config.ContractPath(a.cfg.Destination.Path))
+	a.ui.Printf("  Naming:   %s\n", NamingModeLabel(a.cfg.Naming.Mode))
 
 	if a.dryRun {
-		fmt.Println("  Mode:     dry-run (no files will be copied)")
+		a.ui.Println("  Mode:     dry-run (no files will be copied)")
 	}
 
 	a.mu.Lock()
@@ -111,19 +110,19 @@ func (a *App) printCardInfo(card *detect.Card, result *analyze.Result) {
 		if queueLen > 1 {
 			plural = "s"
 		}
-		fmt.Printf("  Queue:    %d card%s waiting\n", queueLen, plural)
+		a.ui.Printf("  Queue:    %d card%s waiting\n", queueLen, plural)
 	}
 
-	fmt.Println()
+	a.ui.Println()
 	a.printPrompt()
 }
 
 // printInvalidCardInfo shows basic card info when a card has no DCIM directory.
 func (a *App) printInvalidCardInfo(card *detect.Card) {
-	fmt.Println()
+	a.ui.Println()
 	a.printCardHeader(card, nil, nil)
-	fmt.Printf("  Content:  (no DCIM — not a camera card)\n")
-	fmt.Println()
+	a.ui.Printf("  Content:  (no DCIM — not a camera card)\n")
+	a.ui.Println()
 	a.printPrompt()
 }
 
@@ -133,38 +132,38 @@ func (a *App) printPrompt() {
 	copiedAll := a.copiedModes["all"]
 	a.mu.Unlock()
 
-	fmt.Print(promptText(invalid, copiedAll))
+	a.ui.Print(promptText(invalid, copiedAll))
 }
 
 // showHelp prints all available commands.
 func (a *App) showHelp() {
-	fmt.Println()
-	fmt.Println("  Commands:")
-	fmt.Println("  [a]  Copy All        copy all files to destination")
-	fmt.Println("  [s]  Copy Selects    copy starred/picked files only")
-	fmt.Println("  [p]  Copy Photos     copy photos only")
-	fmt.Println("  [v]  Copy Videos     copy videos only")
-	fmt.Println("  [t]  Copy Today      copy today's photos")
-	fmt.Println("  [y]  Copy Yesterday  copy yesterday's photos")
-	fmt.Println("  [e]  Eject           safely eject this card")
-	fmt.Println("  [x]  Exit            skip this card, move to next")
-	fmt.Println("  [i]  Card Info       show hardware details")
-	fmt.Println("  [\\]  Cancel Copy     cancel the copy in progress")
-	fmt.Println("  [?]  Help            show this help")
-	fmt.Println()
+	a.ui.Println()
+	a.ui.Println("  Commands:")
+	a.ui.Println("  [a]  Copy All        copy all files to destination")
+	a.ui.Println("  [s]  Copy Selects    copy starred/picked files only")
+	a.ui.Println("  [p]  Copy Photos     copy photos only")
+	a.ui.Println("  [v]  Copy Videos     copy videos only")
+	a.ui.Println("  [t]  Copy Today      copy today's photos")
+	a.ui.Println("  [y]  Copy Yesterday  copy yesterday's photos")
+	a.ui.Println("  [e]  Eject           safely eject this card")
+	a.ui.Println("  [x]  Exit            skip this card, move to next")
+	a.ui.Println("  [i]  Card Info       show hardware details")
+	a.ui.Println("  [\\]  Cancel Copy     cancel the copy in progress")
+	a.ui.Println("  [?]  Help            show this help")
+	a.ui.Println()
 }
 
 // showHardwareInfo displays hardware details for the current card.
 func (a *App) showHardwareInfo(card *detect.Card) {
-	fmt.Println()
+	a.ui.Println()
 	hw := card.HW()
 	if hw == nil {
-		fmt.Println("Hardware info unavailable")
-		fmt.Println()
+		a.ui.Println("Hardware info unavailable")
+		a.ui.Println()
 		a.printPrompt()
 		return
 	}
-	fmt.Println(detect.FormatHardwareInfo(hw))
-	fmt.Println()
+	a.ui.Println(detect.FormatHardwareInfo(hw))
+	a.ui.Println()
 	a.printPrompt()
 }

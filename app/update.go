@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -44,32 +45,32 @@ func MaybeCheckForUpdate(logger *cblog.Logger, version string, checker updateChe
 }
 
 // RunSelfUpdate performs a self-update to the latest version.
-func RunSelfUpdate(version string) int {
+func RunSelfUpdate(version string, out io.Writer, ui *term.Presentation) int {
 	execPath, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not determine executable path: %s\n", term.FriendlyErr(err))
+		ui.Printf("Error: could not determine executable path: %s\n", term.FriendlyErr(err))
 		return 1
 	}
 
-	fmt.Printf("%s Downloading update…\n", term.DimTS(term.Ts()))
+	ui.Printf("%s Downloading update…\n", ui.Timestamp(term.Ts()))
 	ctx, cancel := context.WithTimeout(context.Background(), selfUpdateTimeout)
 	defer cancel()
 
 	installed, err := update.SelfUpdate(ctx, nil, update.DefaultAPIBase, update.DefaultRepo, version, execPath)
 	if err == nil {
-		fmt.Printf("%s Updated to %s\n", term.DimTS(term.Ts()), installed)
-		fmt.Printf("%s Restart cardBot to use the new version.\n", term.DimTS(term.Ts()))
+		fmt.Fprintf(out, "[%s] Updated to %s\n", term.Ts(), installed)
+		fmt.Fprintf(out, "[%s] Restart cardBot to use the new version.\n", term.Ts())
 		return 0
 	}
 
 	if errors.Is(err, update.ErrAlreadyUpToDate) {
-		fmt.Printf("%s Already up to date (%s)\n", term.DimTS(term.Ts()), version)
+		fmt.Fprintf(out, "[%s] Already up to date (%s)\n", term.Ts(), version)
 		return 0
 	}
 
-	fmt.Fprintf(os.Stderr, "Error: %s\n", term.FriendlyErr(err))
+	ui.Printf("Error: %s\n", term.FriendlyErr(err))
 	if isPermissionErr(err) {
-		fmt.Fprintf(os.Stderr, "Try: sudo %q self-update\n", execPath)
+		ui.Printf("Try: sudo %q self-update\n", execPath)
 	}
 	return 1
 }

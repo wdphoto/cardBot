@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/wdphoto/cardBot/config"
@@ -20,10 +19,10 @@ type SetupPrompter struct {
 // NewSetupPrompter creates a setup prompter with shared input/output.
 func NewSetupPrompter(in io.Reader, out io.Writer) *SetupPrompter {
 	if in == nil {
-		in = os.Stdin
+		in = strings.NewReader("")
 	}
 	if out == nil {
-		out = os.Stdout
+		out = io.Discard
 	}
 	return &SetupPrompter{reader: bufio.NewReader(in), out: out}
 }

@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -17,14 +18,14 @@ import (
 // runDaemonCommand starts the background daemon that watches for card
 // insertions and launches a terminal window with cardbot targeting the
 // detected card.
-func runDaemonCommand(cfg *config.Config, logger *cblog.Logger) int {
+func runDaemonCommand(cfg *config.Config, logger *cblog.Logger, ui *term.Presentation) int {
 	if cfg == nil {
 		cfg = config.Defaults()
 	}
 
 	cardbotBinary, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not determine executable path: %v\n", err)
+		ui.Printf("Error: could not determine executable path: %v\n", err)
 		return 1
 	}
 
@@ -39,24 +40,25 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger) int {
 			return
 		}
 		msg := fmt.Sprintf(format, args...)
-		fmt.Printf("%s Debug: %s\n", term.DimTS(term.Ts()), msg)
+		ui.Printf("%s Debug: %s\n", ui.Timestamp(term.Ts()), msg)
 		logf("Debug: %s", msg)
 	}
 
 	appName := normalizeDaemonTerminalAppForLaunch(cfg.Daemon.TerminalApp)
 	workingDir := resolveDaemonWorkingDirectory(cfg.Destination.Path)
-	fmt.Printf("%s Daemon terminal app: %s\n", term.DimTS(term.Ts()), daemonTerminalAppLabel(appName))
-	fmt.Printf("%s Daemon working directory: %s\n", term.DimTS(term.Ts()), daemonWorkingDirectoryLabel(cfg.Destination.Path, workingDir))
+	ui.Printf("%s Daemon terminal app: %s\n", ui.Timestamp(term.Ts()), daemonTerminalAppLabel(appName))
+	ui.Printf("%s Daemon working directory: %s\n", ui.Timestamp(term.Ts()), daemonWorkingDirectoryLabel(cfg.Destination.Path, workingDir))
 	if len(cfg.Daemon.LaunchArgs) > 0 {
-		fmt.Printf("%s Daemon custom launch args enabled\n", term.DimTS(term.Ts()))
+		ui.Printf("%s Daemon custom launch args enabled\n", ui.Timestamp(term.Ts()))
 	}
 	if debugEnabled {
-		fmt.Printf("%s Daemon debug logging: enabled\n", term.DimTS(term.Ts()))
+		ui.Printf("%s Daemon debug logging: enabled\n", ui.Timestamp(term.Ts()))
 	}
 	processName := filepath.Base(cardbotBinary)
 	debugf("daemon startup: binary=%q process=%q terminal=%q working_dir=%q custom_launch_args=%d", cardbotBinary, processName, appName, workingDir, len(cfg.Daemon.LaunchArgs))
 
 	d := daemon.New(daemon.Config{
+		Output: ui,
 		OnCardInserted: func(path string) {
 			debugf("card insert callback: mount=%q", path)
 
@@ -65,11 +67,11 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger) int {
 			// warns); the lock in daemon.Run protects the watcher itself.
 			hasOther, checkErr := instance.HasOtherProcess(processName, os.Getpid())
 			if checkErr != nil {
-				fmt.Fprintf(os.Stderr, "%s Warning: single-instance check failed (%v)\n", term.DimTS(term.Ts()), checkErr)
+				ui.Printf("%s Warning: single-instance check failed (%v)\n", ui.Timestamp(term.Ts()), checkErr)
 				logf("Single-instance check failed: %v", checkErr)
 			} else if hasOther {
 				debugf("single-instance guard blocked launch for %q", path)
-				fmt.Printf("%s cardBot already running in another process — skipping auto-launch\n", term.DimTS(term.Ts()))
+				ui.Printf("%s cardBot already running in another process — skipping auto-launch\n", ui.Timestamp(term.Ts()))
 				logf("Auto-launch skipped for %s: another cardbot process is running", path)
 				return
 			}
@@ -85,41 +87,41 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger) int {
 				Logf:             logf,
 			})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "%s Launch failed: %v\n", term.DimTS(term.Ts()), err)
+				ui.Printf("%s Launch failed: %v\n", ui.Timestamp(term.Ts()), err)
 				if hint := daemonLaunchHint(err); hint != "" {
-					fmt.Fprintf(os.Stderr, "%s Hint: %s\n", term.DimTS(term.Ts()), hint)
+					ui.Printf("%s Hint: %s\n", ui.Timestamp(term.Ts()), hint)
 					logf("Launch hint for %s: %s", path, hint)
 				}
 				logf("Launch failed for %s: %v", path, err)
 				return
 			}
-			fmt.Printf("%s Launched %s for %s\n", term.DimTS(term.Ts()), appName, path)
+			ui.Printf("%s Launched %s for %s\n", ui.Timestamp(term.Ts()), appName, path)
 			logf("Launched terminal app %q for %s", appName, path)
 		},
 	})
 
 	if err := d.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		ui.Printf("Error: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func runInstallDaemonCommand() int {
+func runInstallDaemonCommand(out, errOut io.Writer) int {
 	exe, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not determine executable path: %v\n", err)
+		fmt.Fprintf(errOut, "Error: could not determine executable path: %v\n", err)
 		return 1
 	}
 
 	plist, err := installDaemonWith(exe, launch.Install)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(errOut, "Error: %v\n", err)
 		return 1
 	}
 
-	fmt.Printf("Installed LaunchAgent: %s\n", plist)
-	fmt.Println("cardBot daemon will start at login.")
+	fmt.Fprintf(out, "Installed LaunchAgent: %s\n", plist)
+	fmt.Fprintln(out, "cardBot daemon will start at login.")
 	return 0
 }
 
@@ -151,21 +153,21 @@ func installDaemonWith(exe string, install func(string) (string, error)) (string
 	return plist, nil
 }
 
-func runUninstallDaemonCommand() int {
+func runUninstallDaemonCommand(out, errOut io.Writer) int {
 	plist, err := launch.Uninstall()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(errOut, "Error: %v\n", err)
 		return 1
 	}
 
 	if err := updateSavedDaemonPrefs(func(cfg *config.Config) {
 		cfg.Daemon.StartAtLogin = false
 	}); err != nil && !errors.Is(err, errNoDaemonPrefs) {
-		fmt.Fprintf(os.Stderr, "Error: LaunchAgent removed but login preferences were not saved: %v\n", err)
+		fmt.Fprintf(errOut, "Error: LaunchAgent removed but login preferences were not saved: %v\n", err)
 		return 1
 	}
 
-	fmt.Printf("Uninstalled LaunchAgent: %s\n", plist)
-	fmt.Println("cardBot daemon will no longer start at login.")
+	fmt.Fprintf(out, "Uninstalled LaunchAgent: %s\n", plist)
+	fmt.Fprintln(out, "cardBot daemon will no longer start at login.")
 	return 0
 }

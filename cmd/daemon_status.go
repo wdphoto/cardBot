@@ -73,19 +73,22 @@ type daemonStatusLAReport struct {
 	Error     string `json:"error,omitempty"`
 }
 
-func runDaemonStatus(opts daemonStatusOptions, version string) int {
-	report := collectDaemonStatusReport(opts, version)
+func runDaemonStatus(opts daemonStatusOptions, version string, out, errOut io.Writer) int {
+	return writeDaemonStatus(opts, collectDaemonStatusReport(opts, version), out, errOut)
+}
+
+func writeDaemonStatus(opts daemonStatusOptions, report daemonStatusReport, out, errOut io.Writer) int {
 	if opts.JSON {
-		enc := json.NewEncoder(os.Stdout)
+		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(report); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: could not encode daemon status JSON: %v\n", err)
+			fmt.Fprintf(errOut, "Error: could not encode daemon status JSON: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 
-	fprintDaemonStatusReport(os.Stdout, report)
+	fprintDaemonStatusReport(out, report)
 	return 0
 }
 

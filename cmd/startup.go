@@ -1,0 +1,221 @@
+package cmd
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
+	"github.com/wdphoto/cardBot/app"
+	"github.com/wdphoto/cardBot/cblog"
+	"github.com/wdphoto/cardBot/config"
+	"github.com/wdphoto/cardBot/instance"
+	"github.com/wdphoto/cardBot/pick"
+	"github.com/wdphoto/cardBot/term"
+	"github.com/wdphoto/cardBot/update"
+)
+
+// The startup seams keep the actual stream/setting order testable without a
+// picker, process-list lookup, network connection or attached card.
+type startupDeps struct {
+	folder      func(context.Context, string) (string, error)
+	other       func(context.Context, string, int) (bool, error)
+	checkUpdate func(context.Context, *cblog.Logger, string) (string, error)
+	syncLogin   func(*config.Config, *term.Presentation)
+	session     func(context.Context, app.Config, string) error
+}
+
+func defaultStartupDeps() startupDeps {
+	return startupDeps{
+		folder: pick.Folder,
+		other: func(_ context.Context, name string, pid int) (bool, error) {
+			return instance.HasOtherInteractiveProcess(name, pid)
+		},
+		checkUpdate: func(_ context.Context, logger *cblog.Logger, version string) (string, error) {
+			return app.MaybeCheckForUpdate(logger, version, update.CheckLatest)
+		},
+		syncLogin: syncDaemonAutoStartFromConfig,
+		session: func(ctx context.Context, settings app.Config, lastTS string) error {
+			a := app.New(settings)
+			a.SetLastTS(lastTS)
+			if settings.TargetPath == "" {
+				a.StartScanning()
+			}
+			return a.Run(ctx)
+		},
+	}
+}
+
+func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions, streams commandStreams) int {
+	return runInteractiveWith(ctx, info, v, flags, opts, streams, defaultStartupDeps())
+}
+
+// The dispatcher has already validated mode/target and terminal input before
+// this stateful session path is reached. Query commands never enter it.
+func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions, streams commandStreams, deps startupDeps) int {
+	cfgPath, err := config.Path()
+	if err != nil {
+		fmt.Fprintf(streams.errOut, "Warning: could not determine config path: %v\n", err)
+		cfgPath = ""
+	}
+
+	var cfg *config.Config
+	var cfgWarnings []string
+	var cfgStatus config.LoadStatus
+	if cfgPath != "" {
+		cfg, cfgWarnings, cfgStatus, err = config.LoadWithStatus(cfgPath)
+		if err != nil {
+			if opts.Daemon || opts.Setup {
+				fmt.Fprintf(streams.errOut, "Error: could not load saved config: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(streams.errOut, "Warning: %s — using defaults\n", term.FriendlyErr(err))
+			cfg = config.Defaults()
+		}
+	} else {
+		cfg = config.Defaults()
+	}
+	if opts.Daemon {
+		if err := validateDaemonConfig(cfgPath, cfgStatus); err != nil {
+			fmt.Fprintf(streams.errOut, "Error: %v\n", err)
+			return 1
+		}
+	}
+
+	// The UI is one presentation on stderr. stdout remains available for
+	// requested data from finite commands; it never carries session chrome.
+	ui := streams.presentation(cfg.Output.Color, opts.Daemon || opts.NoInput)
+	input := bufio.NewReader(streams.in)
+	if opts.Setup || (cfgPath != "" && cfgStatus == config.LoadMissing) {
+		prompter := app.NewSetupPrompter(input, ui)
+		destination := func(defaultPath string) (string, error) {
+			return promptDestinationWithIO(ctx, defaultPath, input, ui, deps.folder)
+		}
+		if err := persistSetup(cfg, cfgPath, cfgStatus, destination, prompter.PromptNamingMode,
+			func(cfg *config.Config) { deps.syncLogin(cfg, ui) }, ui); err != nil {
+			ui.Printf("Error: %v\n", err)
+			return 1
+		}
+		cfgStatus = config.LoadValid
+	}
+
+	// Effective one-run overrides must never be persisted by version stamping.
+	applyConfigOverrides(cfg, v, flags)
+	var logger *cblog.Logger
+	if cfg.Advanced.LogFile != "" {
+		logPath, expandErr := config.ExpandPath(cfg.Advanced.LogFile)
+		if expandErr != nil {
+			ui.Printf("Warning: could not expand log path: %s\n", term.FriendlyErr(expandErr))
+		} else {
+			logger, err = cblog.Open(logPath)
+			if err != nil {
+				ui.Printf("Warning: could not open log file: %s\n", term.FriendlyErr(err))
+			} else {
+				defer func() {
+					if closeErr := logger.Close(); closeErr != nil {
+						ui.Printf("Warning: log write failed: %v\n", closeErr)
+					}
+				}()
+			}
+		}
+	}
+	if opts.Daemon {
+		return runDaemonCommand(cfg, logger, ui)
+	}
+
+	// Only an untargeted watcher checks for another interactive process.
+	if opts.TargetPath == "" {
+		exePath, exeErr := os.Executable()
+		processName := "cardbot"
+		if exeErr == nil {
+			processName = filepath.Base(exePath)
+		}
+		hasOther, checkErr := deps.other(ctx, processName, os.Getpid())
+		if checkErr != nil {
+			ui.Printf("Warning: could not verify running instances: %v\n", checkErr)
+		} else if hasOther {
+			ui.Printf("%s cardBot is already running — skipping duplicate instance\n", ui.Timestamp(term.Ts()))
+			if logger != nil {
+				logger.Printf("Duplicate interactive launch skipped: another %s process is already running", processName)
+			}
+			return 0
+		}
+	}
+
+	runCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	for _, warning := range cfgWarnings {
+		ui.Printf("%s Warning: %s\n", ui.Timestamp(term.Ts()), warning)
+		if logger != nil {
+			logger.Printf("Warning: %s", warning)
+		}
+	}
+
+	const tsWidth = 21
+	indent := strings.Repeat(" ", tsWidth)
+	printLogo(ui)
+	ts1 := term.Ts()
+	if s := ui.StartSpinner(fmt.Sprintf("%s %s ", ui.Timestamp(ts1), startupMessage(info.Version))); s != nil {
+		time.Sleep(300 * time.Millisecond)
+		s.Stop()
+	}
+	ui.CompleteLine("%s %s ✓", ui.Timestamp(ts1), startupMessage(info.Version))
+
+	if last := cfg.Meta.LastSeenVersion; last != info.Version {
+		if last != "" {
+			if bullets := parseChangelogSection(info.Changelog, info.Version); len(bullets) > 0 {
+				fprintChangelog(ui, bullets)
+			}
+		}
+		if cfgStatus == config.LoadValid {
+			if err := config.RecordVersion(cfgPath, info.Version); err != nil {
+				ui.Printf("Warning: could not record current version: %v\n", err)
+			}
+		}
+	}
+	if opts.Verbose {
+		fprintVerboseSettings(ui, cfg, cfgPath)
+	}
+
+	ts2 := term.Ts()
+	prefix := ui.Timestamp(ts2)
+	if ts2 == ts1 {
+		prefix = indent
+	}
+	s := ui.StartSpinner(prefix + " Checking for updates ")
+	if s == nil {
+		ui.Printf("%s Checking for updates…\n", prefix)
+	}
+	latest, updateErr := deps.checkUpdate(runCtx, logger, info.Version)
+	if s != nil {
+		s.Stop()
+	}
+	mark := "✓"
+	if updateErr != nil {
+		mark = "✗ NO SIGNAL"
+	}
+	ui.CompleteLine("%s Checking for updates %s", prefix, mark)
+	if latest != "" && updateErr == nil {
+		ui.Printf("%s UPDATE AVAILABLE (v%s)\n", indent, latest)
+		ui.Printf("%s Run 'cardbot self-update'\n", indent)
+	}
+	if opts.DryRun {
+		ui.Printf("%s Dry-run mode — no files will be copied\n", ui.Timestamp(term.Ts()))
+	}
+
+	if err := deps.session(runCtx, app.Config{
+		Cfg: cfg, Logger: logger, DryRun: opts.DryRun, Version: info.Version,
+		TargetPath: opts.TargetPath, Input: input, UI: ui,
+	}, ts2); err != nil {
+		ui.Printf("Error: %v\n", err)
+		return 1
+	}
+	return 0
+}

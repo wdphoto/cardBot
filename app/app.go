@@ -37,6 +37,7 @@ type App struct {
 	printMu     sync.Mutex // groups copy progress and completion output; not a lock on all terminal output
 	cfg         *config.Config
 	logger      *cblog.Logger
+	ui          *term.Presentation
 	input       io.Reader
 	inputChan   chan string // buffered input from the session reader
 	dryRun      bool
@@ -72,8 +73,9 @@ type Config struct {
 	Logger     *cblog.Logger
 	DryRun     bool
 	Version    string
-	TargetPath string    // analyze this path first; the detector still monitors removals
-	Input      io.Reader // nil for callers that supply events directly
+	TargetPath string             // analyze this path first; the detector still monitors removals
+	Input      io.Reader          // nil for callers that supply events directly
+	UI         *term.Presentation // nil for callers without a terminal presentation
 
 	// Optional dependency overrides for tests.
 	newDetector  detectorFactory
@@ -113,6 +115,7 @@ func New(c Config) *App {
 		cardQueue:    make([]*detect.Card, 0),
 		cfg:          c.Cfg,
 		logger:       c.Logger,
+		ui:           c.UI,
 		input:        c.Input,
 		inputChan:    inputChan,
 		dryRun:       c.DryRun,
@@ -143,7 +146,7 @@ func (a *App) TsPrefix() string {
 		return tsIndent
 	}
 	a.lastTS = now
-	return term.DimTS(now)
+	return a.ui.Timestamp(now)
 }
 
 // SetLastTS records a timestamp so that TsPrefix can deduplicate it.
@@ -161,10 +164,10 @@ func (a *App) logf(format string, args ...any) {
 	}
 }
 
-// Printf prints to stdout and mirrors to the log file (without adding a second timestamp).
+// Printf renders a session diagnostic and mirrors it to the log file.
 func (a *App) Printf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	fmt.Print(msg)
+	a.ui.Print(msg)
 	if a.logger != nil {
 		// Caller already includes [timestamp] in the message, so write raw.
 		a.logger.Raw(strings.TrimRight(msg, "\n"))
@@ -239,7 +242,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.copyWG.Wait()
 			a.scanWG.Wait()
 			a.stopScanning()
-			fmt.Println("\nShutting down...")
+			a.ui.Println("\nShutting down...")
 			a.logf("Shutting down")
 			return nil
 		}
@@ -257,10 +260,10 @@ func (a *App) startScanningLocked() {
 	if a.spinner != nil {
 		a.spinner.Stop()
 	}
-	s := spinner.New(spinner.CharSets[9], 100*time.Millisecond)
-	s.Prefix = fmt.Sprintf("%s Scanning ", term.DimTS(term.Ts()))
-	s.Start()
-	a.spinner = s
+	a.spinner = a.ui.StartSpinner(fmt.Sprintf("%s Scanning ", a.ui.Timestamp(term.Ts())))
+	if a.spinner == nil {
+		a.ui.Printf("%s Scanning…\n", a.ui.Timestamp(term.Ts()))
+	}
 	a.setPhaseLocked(phaseScanning)
 }
 

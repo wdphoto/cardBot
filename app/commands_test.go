@@ -119,7 +119,7 @@ func TestCopyFiltered_ReportsActualStatusWriteFailureWithoutProbe(t *testing.T) 
 				writes++
 				return writeErr
 			}
-			out := captureStdout(t, func() {
+			out := captureAppOutput(t, a, func() {
 				a.handleCopyCmd(card, "all")
 				outcome := waitOutcome(t, a)
 				a.copyWG.Wait()
@@ -177,7 +177,7 @@ func TestIncompleteInventoryLeavesModeRetryable(t *testing.T) {
 				a.copyWG.Wait()
 				a.handleCopyDone(out)
 			}
-			output := captureStdout(t, copyAll)
+			output := captureAppOutput(t, a, copyAll)
 			if renameErr != nil {
 				t.Fatal(renameErr)
 			}
@@ -189,7 +189,7 @@ func TestIncompleteInventoryLeavesModeRetryable(t *testing.T) {
 				t.Fatal(err)
 			}
 			hide = ""
-			output = captureStdout(t, copyAll)
+			output = captureAppOutput(t, a, copyAll)
 			if !strings.Contains(output, "complete ✓") || (!dryRun && (writes != 1 || !a.copiedModes["all"])) ||
 				(dryRun && (writes != 0 || a.copiedModes["all"])) {
 				t.Fatalf("retry: writes=%d modes=%v output=%s", writes, a.copiedModes, output)

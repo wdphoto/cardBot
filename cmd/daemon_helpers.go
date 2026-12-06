@@ -103,7 +103,7 @@ func daemonLaunchHint(err error) string {
 	return ""
 }
 
-func syncDaemonAutoStartFromConfig(cfg *config.Config) {
+func syncDaemonAutoStartFromConfig(cfg *config.Config, ui *term.Presentation) {
 	if runtime.GOOS != "darwin" {
 		return
 	}
@@ -117,27 +117,27 @@ func syncDaemonAutoStartFromConfig(cfg *config.Config) {
 		// aligned with the current cardbot binary path and avoid stale wrappers.
 		exe, err := os.Executable()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: could not determine executable path for launch agent install: %v\n", err)
+			ui.Printf("Warning: could not determine executable path for launch agent install: %v\n", err)
 			return
 		}
 		if _, err := launch.Install(exe); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: could not install launch agent: %v\n", err)
+			ui.Printf("Warning: could not install launch agent: %v\n", err)
 			return
 		}
-		fmt.Printf("%s Start-at-login enabled\n", term.DimTS(term.Ts()))
+		ui.Printf("%s Start-at-login enabled\n", ui.Timestamp(term.Ts()))
 		return
 	}
 
 	if st, err := launch.CurrentStatus(); err == nil && !st.Installed && !st.Loaded {
-		fmt.Printf("%s Start-at-login already disabled\n", term.DimTS(term.Ts()))
+		ui.Printf("%s Start-at-login already disabled\n", ui.Timestamp(term.Ts()))
 		return
 	}
 
 	if _, err := launch.Uninstall(); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not uninstall launch agent: %v\n", err)
+		ui.Printf("Warning: could not uninstall launch agent: %v\n", err)
 		return
 	}
-	fmt.Printf("%s Start-at-login disabled\n", term.DimTS(term.Ts()))
+	ui.Printf("%s Start-at-login disabled\n", ui.Timestamp(term.Ts()))
 }
 
 var errNoDaemonPrefs = errors.New("no saved daemon preferences")

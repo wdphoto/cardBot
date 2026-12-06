@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/wdphoto/cardBot/analyze"
@@ -71,10 +70,10 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 		modeLabel = mode + " files"
 	}
 	if isDryRun {
-		fmt.Printf("\n%s Dry-run: would copy %s to %s\n", a.TsPrefix(), modeLabel, a.cfg.Destination.Path)
+		a.ui.Printf("\n%s Dry-run: would copy %s to %s\n", a.TsPrefix(), modeLabel, a.cfg.Destination.Path)
 	} else {
-		fmt.Printf("\n%s Copying %s to %s\n", a.TsPrefix(), modeLabel, a.cfg.Destination.Path)
-		fmt.Printf("%s Press [\\] to cancel\n", a.TsPrefix())
+		a.ui.Printf("\n%s Copying %s to %s\n", a.TsPrefix(), modeLabel, a.cfg.Destination.Path)
+		a.ui.Printf("%s Press [\\] to cancel\n", a.TsPrefix())
 	}
 	a.logf("Copy %s starting: %s → %s", mode, card.Path, destBase)
 
@@ -139,9 +138,9 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 			a.printMu.Lock()
 			if previewPrinted < dryRunPreviewLimit {
 				if p.SourceFile != p.CurrentFile {
-					fmt.Printf("  %s → %s\n", p.SourceFile, p.CurrentFile)
+					a.ui.Printf("  %s → %s\n", p.SourceFile, p.CurrentFile)
 				} else {
-					fmt.Printf("  %s (unchanged)\n", p.SourceFile)
+					a.ui.Printf("  %s (unchanged)\n", p.SourceFile)
 				}
 				previewPrinted++
 			} else {
@@ -156,7 +155,7 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 		}
 		lastUpdate = now
 		a.printMu.Lock()
-		fmt.Printf("\r%s %s    ", term.DimTS(term.Ts()), cardcopy.FormatProgressLine(p))
+		a.ui.Redraw("%s %s    ", a.ui.Timestamp(term.Ts()), cardcopy.FormatProgressLine(p))
 		a.printMu.Unlock()
 	})
 
@@ -215,7 +214,7 @@ func (a *App) handleCopyDone(out copyOutcome) {
 	case removed:
 		if errors.Is(out.err, context.Canceled) {
 			a.printMu.Lock()
-			fmt.Printf("\n%s Copy stopped — card removed. %s files copied.\n", term.DimTS(term.Ts()), term.FormatCount(copied))
+			a.ui.Printf("\n%s Copy stopped — card removed. %s files copied.\n", a.ui.Timestamp(term.Ts()), term.FormatCount(copied))
 			a.printMu.Unlock()
 			a.logf("Copy stopped: card removed. %d files copied.", copied)
 		} else if out.err != nil {
@@ -224,7 +223,7 @@ func (a *App) handleCopyDone(out copyOutcome) {
 	case errors.Is(out.err, context.Canceled):
 		if sameCard {
 			a.printMu.Lock()
-			fmt.Printf("\n%s Copy cancelled — %s files copied.\n", term.DimTS(term.Ts()), term.FormatCount(copied))
+			a.ui.Printf("\n%s Copy cancelled — %s files copied.\n", a.ui.Timestamp(term.Ts()), term.FormatCount(copied))
 			a.printMu.Unlock()
 			a.logf("Copy cancelled. %d files copied.", copied)
 			a.drainInput()
@@ -232,9 +231,9 @@ func (a *App) handleCopyDone(out copyOutcome) {
 		}
 	case out.err != nil:
 		a.printMu.Lock()
-		fmt.Printf("\n%s Copy failed: %s\n", term.DimTS(term.Ts()), term.FriendlyErr(out.err))
+		a.ui.Printf("\n%s Copy failed: %s\n", a.ui.Timestamp(term.Ts()), term.FriendlyErr(out.err))
 		if out.result != nil && out.result.FilesCopied > 0 {
-			fmt.Printf("%s %s files copied before failure.\n", term.DimTS(term.Ts()), term.FormatCount(out.result.FilesCopied))
+			a.ui.Printf("%s %s files copied before failure.\n", a.ui.Timestamp(term.Ts()), term.FormatCount(out.result.FilesCopied))
 		}
 		a.printMu.Unlock()
 		a.logf("Copy failed: %v", out.err)
@@ -243,7 +242,7 @@ func (a *App) handleCopyDone(out copyOutcome) {
 	default:
 		if sameCard {
 			a.handleCopySuccess(card, out.mode, out.destBase, out.result, out.isDryRun, out.previewHidden)
-			fmt.Println()
+			a.ui.Println()
 			a.drainInput()
 			a.printPrompt()
 		}
@@ -272,13 +271,13 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 
 	if isDryRun {
 		a.printMu.Lock()
-		fmt.Printf("%s Dry-run complete ✓\n", term.DimTS(term.Ts()))
-		fmt.Printf("%s %s files, %s would be copied\n",
-			term.DimTS(term.Ts()),
+		a.ui.Printf("%s Dry-run complete ✓\n", a.ui.Timestamp(term.Ts()))
+		a.ui.Printf("%s %s files, %s would be copied\n",
+			a.ui.Timestamp(term.Ts()),
 			term.FormatCount(result.FilesCopied),
 			fsutil.FormatBytes(result.BytesCopied))
 		if previewHidden > 0 {
-			fmt.Printf("%s ... +%s more files (preview capped at %s)\n", term.DimTS(term.Ts()), term.FormatCount(previewHidden), term.FormatCount(dryRunPreviewLimit))
+			a.ui.Printf("%s ... +%s more files (preview capped at %s)\n", a.ui.Timestamp(term.Ts()), term.FormatCount(previewHidden), term.FormatCount(dryRunPreviewLimit))
 		}
 		a.printMu.Unlock()
 		a.logf("Dry-run complete: %d files, %s would be copied", result.FilesCopied, fsutil.FormatBytes(result.BytesCopied))
@@ -306,22 +305,22 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 	}
 
 	a.printMu.Lock()
-	fmt.Printf("\r%s Copy complete ✓                                          \n", term.DimTS(term.Ts()))
+	a.ui.CompleteLine("%s Copy complete ✓", a.ui.Timestamp(term.Ts()))
 	if result.FilesSkipped > 0 && result.FilesCopied == 0 {
-		fmt.Printf("%s All %s files already copied. Nothing to do.\n",
-			term.DimTS(term.Ts()),
+		a.ui.Printf("%s All %s files already copied. Nothing to do.\n",
+			a.ui.Timestamp(term.Ts()),
 			term.FormatCount(result.FilesSkipped))
 	} else if result.FilesSkipped > 0 {
-		fmt.Printf("%s %s files, %s copied in %s (%.1f MB/s) — %s files skipped\n",
-			term.DimTS(term.Ts()),
+		a.ui.Printf("%s %s files, %s copied in %s (%.1f MB/s) — %s files skipped\n",
+			a.ui.Timestamp(term.Ts()),
 			term.FormatCount(result.FilesCopied),
 			fsutil.FormatBytes(result.BytesCopied),
 			elapsed,
 			speed,
 			term.FormatCount(result.FilesSkipped))
 	} else {
-		fmt.Printf("%s %s files, %s copied in %s (%.1f MB/s)\n",
-			term.DimTS(term.Ts()),
+		a.ui.Printf("%s %s files, %s copied in %s (%.1f MB/s)\n",
+			a.ui.Timestamp(term.Ts()),
 			term.FormatCount(result.FilesCopied),
 			fsutil.FormatBytes(result.BytesCopied),
 			elapsed,
@@ -336,7 +335,7 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 		result.FilesSkipped)
 
 	if dotErr != nil {
-		fmt.Printf("%s Warning: ingest completed, but could not save .cardbot on card: %v\n", a.TsPrefix(), dotErr)
+		a.ui.Printf("%s Warning: ingest completed, but could not save .cardbot on card: %v\n", a.TsPrefix(), dotErr)
 		a.logf("Dotfile write failed: %v", dotErr)
 	} else {
 		a.logf("Dotfile written to %s", card.Path)

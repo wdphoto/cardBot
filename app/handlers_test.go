@@ -41,7 +41,7 @@ func TestHandleCopyCmd_NotReady(t *testing.T) {
 	a.currentCard = card
 	a.phase = phaseAnalyzing
 
-	out := captureStdout(t, func() {
+	out := captureAppOutput(t, a, func() {
 		a.handleCopyCmd(card, "all")
 	})
 
@@ -129,16 +129,15 @@ func TestResumeScanningIfIdle(t *testing.T) {
 	cfg := config.Defaults()
 	a := New(Config{Cfg: cfg})
 
-	a.resumeScanningIfIdle()
-	if a.spinner == nil {
-		t.Fatal("expected spinner when idle")
+	out := captureAppOutput(t, a, a.resumeScanningIfIdle)
+	if !strings.Contains(out, "Scanning") || a.currentPhase() != phaseScanning {
+		t.Fatalf("idle scanning: %q", out)
 	}
 	a.stopScanning()
 
 	a.currentCard = &detect.Card{Path: "/card"}
-	a.resumeScanningIfIdle()
-	if a.spinner != nil {
-		t.Fatal("did not expect spinner when card is active")
+	if out := captureAppOutput(t, a, a.resumeScanningIfIdle); out != "" || a.spinner != nil {
+		t.Fatalf("active card resumed scanning: %q", out)
 	}
 }
 
@@ -218,9 +217,7 @@ func TestHandleCardEvent_SecondCard_GetsQueued(t *testing.T) {
 	a.phase = phaseReady
 
 	secondPath := t.TempDir()
-	_ = captureStdout(t, func() {
-		a.handleCardEvent(&detect.Card{Path: secondPath, Name: "SECOND"})
-	})
+	a.handleCardEvent(&detect.Card{Path: secondPath, Name: "SECOND"})
 
 	a.mu.Lock()
 	qLen := len(a.cardQueue)
@@ -306,11 +303,7 @@ func TestHandleRemoval_CurrentCard_NoQueue_ClearsCard(t *testing.T) {
 	a.phase = phaseReady
 	t.Cleanup(a.stopScanning)
 
-	// captureStdout is safe: the deferred resumeScanningIfIdle goroutine sleeps
-	// 2 seconds before it could write anything, well after captureStdout returns.
-	_ = captureStdout(t, func() {
-		a.handleRemoval("/card/main")
-	})
+	a.handleRemoval("/card/main")
 
 	a.mu.Lock()
 	current := a.currentCard
@@ -333,9 +326,7 @@ func TestHandleRemoval_QueuedCard_RemovesFromQueue(t *testing.T) {
 	}
 	a.phase = phaseReady
 
-	_ = captureStdout(t, func() {
-		a.handleRemoval("/card/q1")
-	})
+	a.handleRemoval("/card/q1")
 
 	a.mu.Lock()
 	qLen := len(a.cardQueue)
@@ -403,7 +394,7 @@ func TestFinishCard_EmptyQueue_ClearsCardAndScans(t *testing.T) {
 
 func TestHandleInput_Empty_IsNoOp(t *testing.T) {
 	a := &App{copiedModes: make(map[string]bool)}
-	out := captureStdout(t, func() { a.handleInput("") })
+	out := captureAppOutput(t, a, func() { a.handleInput("") })
 	if out != "" {
 		t.Fatalf("empty input should produce no output, got: %q", out)
 	}
@@ -411,7 +402,7 @@ func TestHandleInput_Empty_IsNoOp(t *testing.T) {
 
 func TestHandleInput_NoCard_NonblankInput(t *testing.T) {
 	a := &App{copiedModes: make(map[string]bool)}
-	out := captureStdout(t, func() { a.handleInput("a") })
+	out := captureAppOutput(t, a, func() { a.handleInput("a") })
 	// Commands with no card present are silently ignored.
 	if out != "" {
 		t.Fatalf("expected no output when no card present, got: %q", out)
@@ -420,7 +411,7 @@ func TestHandleInput_NoCard_NonblankInput(t *testing.T) {
 
 func TestHandleInput_Help_ShowsCommands(t *testing.T) {
 	a := &App{copiedModes: make(map[string]bool)}
-	out := captureStdout(t, func() { a.handleInput("?") })
+	out := captureAppOutput(t, a, func() { a.handleInput("?") })
 	if !strings.Contains(out, "[a]  Copy All") {
 		t.Fatalf("expected help output, got:\n%s", out)
 	}
@@ -432,7 +423,7 @@ func TestHandleInput_Unknown_WithCard(t *testing.T) {
 	a := New(Config{Cfg: cfg})
 	a.currentCard = &detect.Card{Path: "/card", Name: "CARD"}
 	a.phase = phaseReady
-	out := captureStdout(t, func() { a.handleInput("z") })
+	out := captureAppOutput(t, a, func() { a.handleInput("z") })
 	if !strings.Contains(out, "Unknown command") {
 		t.Fatalf("expected unknown command message, got:\n%s", out)
 	}

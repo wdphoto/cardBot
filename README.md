@@ -91,6 +91,8 @@ In a terminal, cardBot offers first-time setup if no config file is present. Can
 
 The foreground session requires terminal stdin and stderr. With redirected input or `CI=true`, a bare `cardbot` prints help and exits; explicitly requested sessions (a card path, `--setup` or `--dry-run`) report usage error 2 rather than prompting. `--no-input` disables interaction, and `--interactive` can override CI only when the actual input and prompt streams are terminals. The daemon remains a separate headless watcher.
 
+The interactive presentation (including prompts, scan summaries and progress) is on stderr; stdout is reserved for requested command results such as `--version` and `daemon-status --json`. `--no-color`, `NO_COLOR`, `TERM=dumb` or the saved `output.color=false` preference disable styling and terminal redraws. Redirected diagnostics and unattended sessions do not animate.
+
 Update to the latest version:
 
 ```bash

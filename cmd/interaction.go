@@ -17,6 +17,7 @@ type commandStreams struct {
 	in           io.Reader
 	out, errOut  io.Writer
 	capabilities term.Capabilities
+	noColor      bool
 }
 
 type rootRuntime struct {
@@ -26,7 +27,16 @@ type rootRuntime struct {
 
 func (r rootRuntime) streams(cmd *cobra.Command) commandStreams {
 	in, out, errOut := cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
-	return commandStreams{in: in, out: out, errOut: errOut, capabilities: r.detect(in, out, errOut)}
+	noColor, _ := cmd.Flags().GetBool("no-color")
+	return commandStreams{in: in, out: out, errOut: errOut, capabilities: r.detect(in, out, errOut), noColor: noColor}
+}
+
+func (s commandStreams) presentation(preferColor, unattended bool) *term.Presentation {
+	return term.NewPresentation(s.errOut, term.StyleFor(s.capabilities.Stderr, preferColor, s.noColor, unattended || inCI()))
+}
+
+func commandPresentation(cmd *cobra.Command) *term.Presentation {
+	return (rootRuntime{detect: term.Detect}).streams(cmd).presentation(true, true)
 }
 
 func inCI() bool {

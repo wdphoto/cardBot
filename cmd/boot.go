@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/wdphoto/cardBot/term"
 )
 
-func printLogo() {
+func printLogo(ui *term.Presentation) {
 	leftPad := " "
 	logoLines := []string{
 		"▄▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▄ █▀▀▀▄ ▄▀▀▀▄ ▀▀█▀▀",
@@ -17,19 +19,19 @@ func printLogo() {
 	start := [3]int{255, 153, 255}
 	end := [3]int{36, 114, 200}
 
-	fmt.Println()
+	ui.Println()
 
-	colorMode := detectColorMode()
+	colorMode := detectColorMode(ui.ColorEnabled())
 
 	if colorMode == colorNone {
 		for _, line := range logoLines {
-			fmt.Println(leftPad + line)
+			ui.Println(leftPad + line)
 		}
 		return
 	}
 
 	for _, line := range logoLines {
-		fmt.Println(leftPad + colorizeGradient(line, start, end, colorMode))
+		ui.Println(leftPad + colorizeGradient(line, start, end, colorMode))
 	}
 }
 
@@ -41,21 +43,12 @@ const (
 	colorTrueColor            // 24-bit truecolor (iTerm2, Ghostty, etc.)
 )
 
-// detectColorMode chooses the logo palette for stdout. It is independent
-// of output.color, which controls camera brand colors in the card summary.
-func detectColorMode() colorLevel {
-	if os.Getenv("NO_COLOR") != "" {
+// The shared presentation policy decides if color is usable. COLORTERM
+// only chooses the palette of an already color-capable diagnostic stream.
+func detectColorMode(enabled bool) colorLevel {
+	if !enabled {
 		return colorNone
 	}
-	term := os.Getenv("TERM")
-	if term == "" || strings.EqualFold(term, "dumb") {
-		return colorNone
-	}
-	fi, err := os.Stdout.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return colorNone
-	}
-
 	ct := os.Getenv("COLORTERM")
 	if strings.EqualFold(ct, "truecolor") || strings.EqualFold(ct, "24bit") {
 		return colorTrueColor

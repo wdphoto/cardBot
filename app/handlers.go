@@ -51,15 +51,15 @@ func (a *App) handleCardEvent(card *detect.Card) {
 	// new cards are queued; the event loop advances to them once the worker's
 	// outcome has been processed. This gate is independent of the phase value.
 	if a.currentCard == nil && a.copyID == 0 {
-		fmt.Printf("%s Scanning ✓\n", a.TsPrefix())
+		a.ui.Printf("%s Scanning ✓\n", a.TsPrefix())
 		hw := card.HW()
 		diskID := ""
 		if hw != nil {
 			diskID = hw.DiskID()
 		}
-		fmt.Printf("%s %s\n", a.TsPrefix(), formatDetectedVolume(card.Path, diskID))
+		a.ui.Printf("%s %s\n", a.TsPrefix(), formatDetectedVolume(card.Path, diskID))
 		a.logf("Card detected: %s", card.Path)
-		scanTS := term.DimTS(term.Ts())
+		scanTS := a.ui.Timestamp(term.Ts())
 		a.startScanLocked(card, scanTS)
 	} else {
 		a.cardQueue = append(a.cardQueue, card)
@@ -130,7 +130,7 @@ func (a *App) printQueueNotice(card *detect.Card) {
 	if len(a.cardQueue) > 1 {
 		plural = "s"
 	}
-	fmt.Printf("\n%s %s detected (%d card%s in queue)\n",
+	a.ui.Printf("\n%s %s detected (%d card%s in queue)\n",
 		a.TsPrefix(),
 		card.Brand,
 		len(a.cardQueue),
@@ -157,7 +157,7 @@ func (a *App) analyzeCard(ctx context.Context, source *fsutil.Source, scanTS str
 		analyzer.SetWorkers(a.cfg.Advanced.ExifWorkers)
 		analyzer.OnProgress(func(count int) {
 			if ctx.Err() == nil && count%100 == 0 {
-				fmt.Printf("\r%s Scanning %s files", scanTS, term.FormatCount(count))
+				a.ui.Redraw("%s Scanning %s files", scanTS, term.FormatCount(count))
 			}
 		})
 
@@ -214,11 +214,11 @@ func (a *App) applyScan(ctx context.Context, card *detect.Card, id uint64, resul
 			a.cardInvalid = true
 			a.setPhaseLocked(phaseReady)
 			a.mu.Unlock()
-			fmt.Printf("\r%s Card is invalid (no DCIM found)\n", a.TsPrefix())
+			a.ui.CompleteLine("%s Card is invalid (no DCIM found)", a.TsPrefix())
 			a.logf("Card invalid: no DCIM at %s", card.Path)
 			a.printInvalidCardInfo(card)
 		} else {
-			a.Printf("\r%s Error scanning card: %s\n", a.TsPrefix(), term.FriendlyErr(err))
+			a.Printf("%s Error scanning card: %s\n", a.TsPrefix(), term.FriendlyErr(err))
 			a.finishCardLocked()
 			a.mu.Unlock()
 		}
@@ -236,9 +236,9 @@ func (a *App) applyScan(ctx context.Context, card *detect.Card, id uint64, resul
 		}
 	}
 	durStr := formatElapsed(elapsed)
-	fmt.Printf("\r%s Scanned %s files in %s ✓\n", a.TsPrefix(), term.FormatCount(total), durStr)
+	a.ui.CompleteLine("%s Scanned %s files in %s ✓", a.TsPrefix(), term.FormatCount(total), durStr)
 	a.logf("Scan completed: %s — %d files in %s", card.Path, total, durStr)
-	fmt.Println()
+	a.ui.Println()
 	a.printCardInfo(card, result)
 }
 
@@ -262,7 +262,7 @@ func (a *App) finishCardLocked() {
 	if len(a.cardQueue) > 0 {
 		nextCard := a.cardQueue[0]
 		a.cardQueue = a.cardQueue[1:]
-		a.startScanLocked(nextCard, term.DimTS(term.Ts()))
+		a.startScanLocked(nextCard, a.ui.Timestamp(term.Ts()))
 		return
 	}
 	a.startScanningLocked()
@@ -309,19 +309,19 @@ func (a *App) handleRemoval(path string) {
 			// phaseCopying so no new card or copy can start; the copy outcome
 			// handler advances to the next card once the worker is done.
 			a.mu.Unlock()
-			fmt.Printf("\n%s Card removed: %s\n", a.TsPrefix(), path)
+			a.ui.Printf("\n%s Card removed: %s\n", a.TsPrefix(), path)
 			a.logf("Card removed: %s", path)
 			return
 		}
 
 		hasQueue := len(a.cardQueue) > 0
 		a.setPhaseLocked(phaseAfterFinish(len(a.cardQueue)))
-		fmt.Printf("\n%s Card removed: %s\n", a.TsPrefix(), path)
+		a.ui.Printf("\n%s Card removed: %s\n", a.TsPrefix(), path)
 		a.logf("Card removed: %s", path)
 		if hasQueue {
 			nextCard := a.cardQueue[0]
 			a.cardQueue = a.cardQueue[1:]
-			a.startScanLocked(nextCard, term.DimTS(term.Ts()))
+			a.startScanLocked(nextCard, a.ui.Timestamp(term.Ts()))
 		}
 		a.mu.Unlock()
 		if !hasQueue {
@@ -338,7 +338,7 @@ func (a *App) handleRemoval(path string) {
 		if sameCardPath(card.Path, path) {
 			a.cardQueue = append(a.cardQueue[:i], a.cardQueue[i+1:]...)
 			a.mu.Unlock()
-			fmt.Printf("\n%s Queued card removed: %s\n", a.TsPrefix(), path)
+			a.ui.Printf("\n%s Queued card removed: %s\n", a.TsPrefix(), path)
 			a.logf("Queued card removed: %s", path)
 			return
 		}
@@ -390,14 +390,14 @@ func (a *App) handleInput(input string) {
 		a.handleCopyCmd(card, "yesterday")
 	case actionEject:
 		if a.copyInProgress() {
-			fmt.Printf("\n%s Copy in progress — press [\\] to cancel first.\n", a.TsPrefix())
+			a.ui.Printf("\n%s Copy in progress — press [\\] to cancel first.\n", a.TsPrefix())
 			a.printPrompt()
 			return
 		}
 		a.ejectCard(card)
 	case actionExitCard:
 		if a.copyInProgress() {
-			fmt.Printf("\n%s Copy in progress — press [\\] to cancel first.\n", a.TsPrefix())
+			a.ui.Printf("\n%s Copy in progress — press [\\] to cancel first.\n", a.TsPrefix())
 			a.printPrompt()
 			return
 		}
@@ -411,32 +411,32 @@ func (a *App) handleInput(input string) {
 		if cancel != nil {
 			cancel()
 		} else {
-			fmt.Printf("\n%s No copy in progress.\n", term.DimTS(term.Ts()))
+			a.ui.Printf("\n%s No copy in progress.\n", a.ui.Timestamp(term.Ts()))
 			a.printPrompt()
 		}
 	case actionUnknown:
-		fmt.Printf("\nUnknown command %q. Press [?] for help.\n", input)
+		a.ui.Printf("\nUnknown command %q. Press [?] for help.\n", input)
 		a.printPrompt()
 	}
 }
 
 func (a *App) ejectCard(card *detect.Card) {
-	fmt.Printf("\nEjecting %s...\n", card.Name)
+	a.ui.Printf("\nEjecting %s...\n", card.Name)
 	a.logf("Ejecting %s", card.Path)
 	if err := a.detector.Eject(card.Path); err != nil {
-		fmt.Printf("Error: %s\n", term.FriendlyErr(err))
+		a.ui.Printf("Error: %s\n", term.FriendlyErr(err))
 		a.logf("Eject error: %v", err)
 		a.printPrompt()
 		return
 	}
 	a.detector.Remove(card.Path)
-	fmt.Printf("\n%s Card ejected: %s\n", a.TsPrefix(), card.Path)
+	a.ui.Printf("\n%s Card ejected: %s\n", a.TsPrefix(), card.Path)
 	a.logf("Card ejected: %s", card.Path)
 	a.finishCard()
 }
 
 func (a *App) cancelCard() {
-	fmt.Println("\nCancelled.")
+	a.ui.Println("\nCancelled.")
 	a.logf("Card cancelled")
 	a.finishCard()
 }
@@ -451,19 +451,19 @@ func (a *App) handleCopyCmd(card *detect.Card, mode string) {
 	a.mu.Unlock()
 
 	if ok, reason := canCopy(mode, phase, invalid, copiedAll, copiedMode, analyzeResult); !ok {
-		fmt.Printf("\n%s %s\n", a.TsPrefix(), reason)
+		a.ui.Printf("\n%s %s\n", a.TsPrefix(), reason)
 		a.printPrompt()
 		return
 	}
 
 	destBase, err := config.ExpandPath(a.cfg.Destination.Path)
 	if err != nil {
-		fmt.Printf("\n%s Error: %s\n", a.TsPrefix(), term.FriendlyErr(err))
+		a.ui.Printf("\n%s Error: %s\n", a.TsPrefix(), term.FriendlyErr(err))
 		a.printPrompt()
 		return
 	}
 	if destBase == "" {
-		fmt.Printf("\n%s Error: no destination configured — run cardbot --setup\n", a.TsPrefix())
+		a.ui.Printf("\n%s Error: no destination configured — run cardbot --setup\n", a.TsPrefix())
 		a.printPrompt()
 		return
 	}
@@ -529,9 +529,9 @@ func (a *App) launchTargetPath(path string) {
 		a.resumeScanningIfIdle()
 		return
 	}
-	scanTS := term.DimTS(term.Ts())
-	fmt.Printf("%s Scanning ✓\n", a.TsPrefix())
-	fmt.Printf("%s \"%s\" (target)\n", tsIndent, path)
+	scanTS := a.ui.Timestamp(term.Ts())
+	a.ui.Printf("%s Scanning ✓\n", a.TsPrefix())
+	a.ui.Printf("%s \"%s\" (target)\n", tsIndent, path)
 	a.logf("Target path: %s", path)
 
 	a.mu.Lock()

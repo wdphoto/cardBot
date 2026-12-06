@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"os"
+	"io"
 	"strings"
 
 	"github.com/wdphoto/cardBot/config"
@@ -18,42 +18,42 @@ const (
 
 // daemon-debug operates on saved settings. The watcher takes its copy of
 // the debug flag at startup in runDaemonCommand; this is not a live toggle.
-func runDaemonDebugCommand(args []string) int {
+func runDaemonDebugCommand(args []string, out, errOut io.Writer) int {
 	mode, err := parseDaemonDebugMode(args)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		fmt.Fprintln(os.Stderr, "Usage: cardbot daemon-debug [status|on|off]")
+		fmt.Fprintf(errOut, "Error: %v\n", err)
+		fmt.Fprintln(errOut, "Usage: cardbot daemon-debug [status|on|off]")
 		return 2
 	}
 
 	cfgPath, err := config.Path()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not determine config path: %v\n", err)
+		fmt.Fprintf(errOut, "Error: could not determine config path: %v\n", err)
 		return 1
 	}
 
 	cfg, _, status, err := config.LoadWithStatus(cfgPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not load config: %v\n", err)
+		fmt.Fprintf(errOut, "Error: could not load config: %v\n", err)
 		return 1
 	}
 	if cfg == nil {
 		cfg = config.Defaults()
 	}
 	if (mode == daemonDebugOn || mode == daemonDebugOff) && (status == config.LoadMalformed || status == config.LoadUnsupported) {
-		fmt.Fprintf(os.Stderr, "Error: refusing to overwrite existing %s config at %s\n", status, cfgPath)
+		fmt.Fprintf(errOut, "Error: refusing to overwrite existing %s config at %s\n", status, cfgPath)
 		return 1
 	}
 
 	switch mode {
 	case daemonDebugStatus:
-		fmt.Printf("Daemon debug logging: %s\n", boolEnabled(cfg.Daemon.Debug))
+		fmt.Fprintf(out, "Daemon debug logging: %s\n", boolEnabled(cfg.Daemon.Debug))
 		return 0
 
 	case daemonDebugOn, daemonDebugOff:
 		enabled := mode == daemonDebugOn
 		if cfg.Daemon.Debug == enabled {
-			fmt.Printf("Daemon debug logging already %s\n", boolEnabled(enabled))
+			fmt.Fprintf(out, "Daemon debug logging already %s\n", boolEnabled(enabled))
 			return 0
 		}
 
@@ -66,16 +66,16 @@ func runDaemonDebugCommand(args []string) int {
 		}
 
 		if err := config.Save(cfg, cfgPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: could not save config: %v\n", err)
+			fmt.Fprintf(errOut, "Error: could not save config: %v\n", err)
 			return 1
 		}
 
-		fmt.Printf("Daemon debug logging: %s\n", boolEnabled(enabled))
-		fmt.Println("Restart daemon mode to apply this setting to a running daemon process.")
+		fmt.Fprintf(out, "Daemon debug logging: %s\n", boolEnabled(enabled))
+		fmt.Fprintln(out, "Restart daemon mode to apply this setting to a running daemon process.")
 		return 0
 	}
 
-	fmt.Fprintf(os.Stderr, "Error: unsupported mode %q\n", mode)
+	fmt.Fprintf(errOut, "Error: unsupported mode %q\n", mode)
 	return 2
 }
 

@@ -7,6 +7,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -34,6 +35,8 @@ type detector interface {
 
 // Config holds the settings for creating a new Daemon.
 type Config struct {
+	Output io.Writer // diagnostics; nil discards output
+
 	// OnCardInserted is called when a new card is detected.
 	// Receives the mount path (e.g. "/Volumes/NIKON Z 9"). It runs on the
 	// watcher's event loop; the next event or shutdown waits for it to return.
@@ -61,6 +64,7 @@ type Config struct {
 
 // Daemon is a long-running background process that watches for card insertions.
 type Daemon struct {
+	out               io.Writer
 	newDetector       func() detector
 	onCardInserted    func(path string)
 	tracked           map[string]bool
@@ -100,8 +104,12 @@ func New(c Config) *Daemon {
 
 	sigChan := make(chan os.Signal, 1)
 	enforceSingleton := c.enforceSingleton || c.newDetector == nil
-
+	out := c.Output
+	if out == nil {
+		out = io.Discard
+	}
 	return &Daemon{
+		out:               out,
 		newDetector:       newDetector,
 		onCardInserted:    onCardInserted,
 		tracked:           make(map[string]bool),
@@ -158,9 +166,9 @@ func (d *Daemon) Run() error {
 	// is a separate aid for status and cleanup, not what grants ownership.
 	if d.pidPath != "" {
 		if err := os.MkdirAll(filepath.Dir(d.pidPath), 0700); err != nil {
-			fmt.Printf("[%s] Warning: could not create PID directory: %v\n", term.Ts(), err)
+			fmt.Fprintf(d.out, "[%s] Warning: could not create PID directory: %v\n", term.Ts(), err)
 		} else if err := os.WriteFile(d.pidPath, []byte(strconv.Itoa(os.Getpid())), 0644); err != nil {
-			fmt.Printf("[%s] Warning: could not write PID file: %v\n", term.Ts(), err)
+			fmt.Fprintf(d.out, "[%s] Warning: could not write PID file: %v\n", term.Ts(), err)
 		}
 	}
 
@@ -179,7 +187,7 @@ func (d *Daemon) Run() error {
 	defer detector.Stop()
 	defer removePID()
 
-	fmt.Printf("[%s] cardBot daemon started — watching for cards...\n", term.Ts())
+	fmt.Fprintf(d.out, "[%s] cardBot daemon started — watching for cards...\n", term.Ts())
 
 	for {
 		select {
@@ -191,7 +199,7 @@ func (d *Daemon) Run() error {
 			}
 
 		case <-d.sigChan:
-			fmt.Printf("[%s] Daemon shutting down\n", term.Ts())
+			fmt.Fprintf(d.out, "[%s] Daemon shutting down\n", term.Ts())
 			return nil
 		}
 	}
@@ -219,7 +227,7 @@ func (d *Daemon) handleCard(card *detect.Card) {
 	}
 	if last, ok := d.recentlyProcessed[card.Path]; ok && now.Sub(last) < d.duplicateCooldown {
 		d.mu.Unlock()
-		fmt.Printf("[%s] Suppressing duplicate card event for %s (cooldown)\n", term.Ts(), card.Path)
+		fmt.Fprintf(d.out, "[%s] Suppressing duplicate card event for %s (cooldown)\n", term.Ts(), card.Path)
 		return
 	}
 
@@ -227,7 +235,7 @@ func (d *Daemon) handleCard(card *detect.Card) {
 	d.recentlyProcessed[card.Path] = now
 	d.mu.Unlock()
 
-	fmt.Printf("[%s] Card detected: %s (%s)\n", term.Ts(), card.Name, card.Path)
+	fmt.Fprintf(d.out, "[%s] Card detected: %s (%s)\n", term.Ts(), card.Name, card.Path)
 	d.onCardInserted(card.Path)
 }
 
@@ -244,5 +252,5 @@ func (d *Daemon) handleRemoval(path string) {
 	delete(d.tracked, path)
 	d.mu.Unlock()
 
-	fmt.Printf("[%s] Card removed: %s\n", term.Ts(), path)
+	fmt.Fprintf(d.out, "[%s] Card removed: %s\n", term.Ts(), path)
 }

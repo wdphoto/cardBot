@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wdphoto/cardBot/analyze"
@@ -14,9 +17,31 @@ import (
 	"github.com/wdphoto/cardBot/term"
 )
 
-func captureStdout(t *testing.T, fn func()) string {
+type outputBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *outputBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *outputBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
+// Set the presentation before starting the operation; no process-wide stream
+// changes, and the buffer remains valid if a deferred session notice arrives.
+func captureAppOutput(t *testing.T, a *App, fn func()) string {
 	t.Helper()
-	return captureStdoutFD(t, fn)
+	var out outputBuffer
+	a.ui = term.NewPresentation(&out, term.Style{})
+	fn()
+	return out.String()
 }
 
 func TestPrintCardInfo_HistoricalStatusAndGroupedCounts(t *testing.T) {
@@ -29,7 +54,7 @@ func TestPrintCardInfo_HistoricalStatusAndGroupedCounts(t *testing.T) {
 	if err := os.WriteFile(path, []byte(record), 0600); err != nil {
 		t.Fatal(err)
 	}
-	out := captureStdout(t, func() {
+	out := captureAppOutput(t, a, func() {
 		a.printCardInfo(card, &analyze.Result{
 			FileCount: 11653, PhotoCount: 11653, Starred: 1234,
 			Groups: []analyze.DateGroup{{Date: "2026-09-06", FileCount: 11653}},
@@ -55,8 +80,8 @@ func TestDisplayCard_CompletedScanWording(t *testing.T) {
 	a.newAnalyzer = func(*fsutil.Source) cardAnalyzer {
 		return &fakeAnalyzer{result: &analyze.Result{FileCount: 11653, PhotoCount: 11653}}
 	}
-	out := captureStdout(t, func() {
-		a.displayCard(context.Background(), card, a.scanID, term.DimTS("scan"))
+	out := captureAppOutput(t, a, func() {
+		a.displayCard(context.Background(), card, a.scanID, a.ui.Timestamp("scan"))
 	})
 	if !strings.Contains(out, "Scanned 11,653 files in ") || strings.Contains(out, "Scan completed in") {
 		t.Fatalf("expected one completed-scan line with grouped count:\n%s", out)
@@ -88,7 +113,7 @@ func TestPrintCardInfo(t *testing.T) {
 		},
 	}
 
-	out := captureStdout(t, func() {
+	out := captureAppOutput(t, a, func() {
 		a.printCardInfo(card, result)
 	})
 
@@ -103,13 +128,30 @@ func TestPrintCardInfo(t *testing.T) {
 	}
 }
 
+func TestCardSummaryColorDoesNotCarryInformation(t *testing.T) {
+	card := &detect.Card{Path: t.TempDir(), Brand: "Nikon", TotalBytes: 100, UsedBytes: 50}
+	result := &analyze.Result{FileCount: 1, PhotoCount: 1, Bodies: []string{"NIKON Z 9"}}
+	var plain, colored bytes.Buffer
+	for _, style := range []struct {
+		out   *bytes.Buffer
+		color bool
+	}{{&plain, false}, {&colored, true}} {
+		a := New(Config{Cfg: config.Defaults(), UI: term.NewPresentation(style.out, term.Style{Color: style.color})})
+		a.printCardInfo(card, result)
+	}
+	ansi := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	if ansi.MatchString(plain.String()) || !ansi.MatchString(colored.String()) || ansi.ReplaceAllString(colored.String(), "") != plain.String() {
+		t.Fatalf("plain/color summaries differ: plain=%q colored=%q", plain.String(), colored.String())
+	}
+}
+
 func TestPrintInvalidCardInfo(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Output.Color = false
 	a := &App{cfg: cfg, copiedModes: make(map[string]bool)}
 	card := &detect.Card{Path: t.TempDir(), Brand: "Unknown"}
 
-	out := captureStdout(t, func() {
+	out := captureAppOutput(t, a, func() {
 		a.printInvalidCardInfo(card)
 	})
 
@@ -142,7 +184,7 @@ func TestGearDisplay(t *testing.T) {
 			PhotoCount: 1,
 			Groups:     []analyze.DateGroup{{Date: "2026-03-25", Size: 100, FileCount: 1, Extensions: []string{"NEF"}}},
 		}
-		out := captureStdout(t, func() { a.printCardInfo(card, result) })
+		out := captureAppOutput(t, a, func() { a.printCardInfo(card, result) })
 		if !strings.Contains(out, "NIKON Z 9") {
 			t.Fatalf("missing body\n%s", out)
 		}
@@ -161,7 +203,7 @@ func TestGearDisplay(t *testing.T) {
 			PhotoCount: 3,
 			Groups:     []analyze.DateGroup{{Date: "2026-03-25", Size: 300, FileCount: 3, Extensions: []string{"NEF"}}},
 		}
-		out := captureStdout(t, func() { a.printCardInfo(card, result) })
+		out := captureAppOutput(t, a, func() { a.printCardInfo(card, result) })
 		if !strings.Contains(out, "NIKON Z 9") {
 			t.Fatalf("missing body\n%s", out)
 		}
@@ -182,7 +224,7 @@ func TestGearDisplay(t *testing.T) {
 			PhotoCount: 2,
 			Groups:     []analyze.DateGroup{{Date: "2026-03-25", Size: 200, FileCount: 2, Extensions: []string{"CR3", "NEF"}}},
 		}
-		out := captureStdout(t, func() { a.printCardInfo(card, result) })
+		out := captureAppOutput(t, a, func() { a.printCardInfo(card, result) })
 		// Bodies should be comma-separated on one line.
 		if !strings.Contains(out, "Canon EOS R5, NIKON Z 9") {
 			t.Fatalf("missing multi-body line\n%s", out)
@@ -197,7 +239,7 @@ func TestGearDisplay(t *testing.T) {
 			PhotoCount: 1,
 			Groups:     []analyze.DateGroup{{Date: "2026-03-25", Size: 100, FileCount: 1, Extensions: []string{"NEF"}}},
 		}
-		out := captureStdout(t, func() { a.printCardInfo(card, result) })
+		out := captureAppOutput(t, a, func() { a.printCardInfo(card, result) })
 		if !strings.Contains(out, "Gear:") {
 			t.Fatalf("missing Gear label\n%s", out)
 		}
@@ -216,7 +258,7 @@ func TestGearDisplay(t *testing.T) {
 			PhotoCount: 1,
 			Groups:     []analyze.DateGroup{{Date: "2026-03-25", Size: 100, FileCount: 1, Extensions: []string{"NEF"}}},
 		}
-		out := captureStdout(t, func() { a.printCardInfo(card, result) })
+		out := captureAppOutput(t, a, func() { a.printCardInfo(card, result) })
 		if !strings.Contains(out, "NIKON Z 9") {
 			t.Fatalf("missing body\n%s", out)
 		}
@@ -233,7 +275,7 @@ func TestGearDisplay(t *testing.T) {
 
 func TestShowHelp(t *testing.T) {
 	a := &App{}
-	out := captureStdout(t, func() { a.showHelp() })
+	out := captureAppOutput(t, a, func() { a.showHelp() })
 	if !strings.Contains(out, "[a]  Copy All") || !strings.Contains(out, "[?]  Help") {
 		t.Fatalf("unexpected help output:\n%s", out)
 	}
@@ -246,7 +288,7 @@ func TestShowHardwareInfo(t *testing.T) {
 
 	t.Run("nil hardware", func(t *testing.T) {
 		card := &detect.Card{}
-		out := captureStdout(t, func() { a.showHardwareInfo(card) })
+		out := captureAppOutput(t, a, func() { a.showHardwareInfo(card) })
 		if !strings.Contains(out, "Hardware info unavailable") {
 			t.Fatalf("unexpected output:\n%s", out)
 		}
@@ -255,7 +297,7 @@ func TestShowHardwareInfo(t *testing.T) {
 	t.Run("with hardware", func(t *testing.T) {
 		card := &detect.Card{}
 		card.SetHW(&detect.HardwareInfo{})
-		out := captureStdout(t, func() { a.showHardwareInfo(card) })
+		out := captureAppOutput(t, a, func() { a.showHardwareInfo(card) })
 		if strings.Contains(out, "Hardware info unavailable") {
 			t.Fatalf("expected hardware path, got:\n%s", out)
 		}
@@ -267,7 +309,7 @@ func TestShowHardwareInfo(t *testing.T) {
 
 func TestPrintf(t *testing.T) {
 	a := &App{}
-	out := captureStdout(t, func() {
+	out := captureAppOutput(t, a, func() {
 		a.Printf("hello %s", "world")
 	})
 	if out != "hello world" {
@@ -279,9 +321,9 @@ func TestStartAndStopScanning(t *testing.T) {
 	cfg := config.Defaults()
 	a := New(Config{Cfg: cfg})
 
-	a.StartScanning()
-	if a.spinner == nil {
-		t.Fatal("expected spinner to be created")
+	out := captureAppOutput(t, a, a.StartScanning)
+	if a.spinner != nil || !strings.Contains(out, "Scanning") || strings.ContainsAny(out, "\x1b\r") {
+		t.Fatalf("plain scanning: spinner=%v out=%q", a.spinner != nil, out)
 	}
 	if got := a.currentPhase(); got != phaseScanning {
 		t.Fatalf("phase = %v, want %v", got, phaseScanning)
@@ -296,8 +338,17 @@ func TestStartAndStopScanning(t *testing.T) {
 	a.stopScanning()
 }
 
+func TestPlainTimestampHasNoANSI(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Output.Color = false
+	a := New(Config{Cfg: cfg})
+	if got := a.TsPrefix(); strings.Contains(got, "\x1b") || !strings.HasPrefix(got, "[") {
+		t.Fatalf("plain timestamp=%q", got)
+	}
+}
+
 func TestTsPrefix_FirstCall_ReturnsTimestamp(t *testing.T) {
-	a := New(Config{Cfg: config.Defaults()})
+	a := New(Config{Cfg: config.Defaults(), UI: term.NewPresentation(nil, term.Style{Color: true})})
 	prefix := a.TsPrefix()
 	// Should contain ANSI dim codes and a bracketed timestamp.
 	if !strings.Contains(prefix, "\033[2m") {
