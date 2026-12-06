@@ -2,9 +2,15 @@
 
 package pick
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 // Folder is not supported on this platform.
-func Folder(defaultPath string) (string, error) {
+func Folder(ctx context.Context, defaultPath string) (string, error) {
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	return "", errors.New("native folder picker not available on this platform")
 }

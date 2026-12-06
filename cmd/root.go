@@ -23,6 +23,7 @@ import (
 	"github.com/wdphoto/cardBot/cblog"
 	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/instance"
+	"github.com/wdphoto/cardBot/pick"
 	"github.com/wdphoto/cardBot/term"
 	"github.com/wdphoto/cardBot/update"
 )
@@ -44,6 +45,8 @@ type interactiveOptions struct {
 	Yes           bool
 	Setup         bool
 	Daemon        bool
+	Interactive   bool
+	NoInput       bool
 	TargetPathB64 string
 	TargetPath    string
 }
@@ -95,6 +98,10 @@ func Execute(info BuildInfo) int {
 // NewRootCommand creates a fresh Cobra command tree.
 // Tests should use this instead of mutating package-level command state.
 func NewRootCommand(info BuildInfo) *cobra.Command {
+	return newRootCommand(info, rootRuntime{detect: term.Detect, start: runInteractive})
+}
+
+func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	var opts interactiveOptions
 	v := newCommandViper()
 
@@ -114,7 +121,15 @@ func NewRootCommand(info BuildInfo) *cobra.Command {
 			if opts.Reset {
 				return runReset(cmd.OutOrStdout())
 			}
-			code := runInteractive(cmd.Context(), info, v, cmd.Flags(), opts)
+			streams := runtime.streams(cmd)
+			allowed, err := sessionAllowed(cmd, opts, streams.capabilities)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return cmd.Help()
+			}
+			code := runtime.start(cmd.Context(), info, v, cmd.Flags(), opts, streams)
 			if code != 0 {
 				return silentExit(code)
 			}
@@ -132,6 +147,8 @@ func NewRootCommand(info BuildInfo) *cobra.Command {
 	flags.BoolVarP(&opts.Yes, "yes", "y", false, "confirm deletion of saved settings with --reset")
 	flags.BoolVar(&opts.Setup, "setup", false, "re-run first-time setup (destination, naming)")
 	flags.BoolVar(&opts.Daemon, "daemon", false, "run as background daemon watching for cards")
+	flags.BoolVar(&opts.Interactive, "interactive", false, "request a terminal session even in CI (requires a terminal)")
+	flags.BoolVar(&opts.NoInput, "no-input", false, "never prompt or read menu input")
 	flags.StringVar(&opts.TargetPathB64, "target-path-b64", "", "internal: base64-encoded target card path")
 	_ = flags.MarkHidden("target-path-b64")
 	bindRootFlags(v, flags)
@@ -261,7 +278,7 @@ func noArgs(name string) cobra.PositionalArgs {
 // Config files are decoded by config, not Viper: Viper supplies flag/environment
 // overrides. The daemon requires saved settings instead of prompting; only
 // the foreground path builds an App and hands it a signal-cancellable context.
-func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions) int {
+func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions, streams commandStreams) int {
 	// --- Load config ---
 	cfgPath, err := config.Path()
 	if err != nil {
@@ -296,15 +313,17 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 		}
 	}
 
+	// Reuse the reader after setup so buffered input is not lost. The
+	// dispatcher has already required a terminal for foreground sessions.
+	input := bufio.NewReader(streams.in)
 	// First-run and explicit setup operate on saved settings only. A failed
 	// read is not evidence that a config is missing.
 	if opts.Setup || (cfgPath != "" && cfgStatus == config.LoadMissing) {
-		setupReader := bufio.NewReader(os.Stdin)
-		setupPrompter := app.NewSetupPrompter(setupReader, os.Stdout)
-		promptDestinationFn := func(defaultPath string) string {
-			return promptDestinationWithIO(defaultPath, setupReader, os.Stdout)
+		setupPrompter := app.NewSetupPrompter(input, streams.errOut)
+		promptDestinationFn := func(defaultPath string) (string, error) {
+			return promptDestinationWithIO(ctx, defaultPath, input, streams.errOut, pick.Folder)
 		}
-		if err := persistSetup(cfg, cfgPath, cfgStatus, promptDestinationFn, setupPrompter.PromptNamingMode, syncDaemonAutoStartFromConfig, os.Stdout); err != nil {
+		if err := persistSetup(cfg, cfgPath, cfgStatus, promptDestinationFn, setupPrompter.PromptNamingMode, syncDaemonAutoStartFromConfig, streams.errOut); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			return 1
 		}
@@ -376,6 +395,7 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 		DryRun:     opts.DryRun,
 		Version:    info.Version,
 		TargetPath: targetPath,
+		Input:      input,
 	})
 
 	// Print any config warnings now that logging is ready.

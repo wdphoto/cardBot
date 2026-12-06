@@ -28,7 +28,7 @@ func NewSetupPrompter(in io.Reader, out io.Writer) *SetupPrompter {
 	return &SetupPrompter{reader: bufio.NewReader(in), out: out}
 }
 
-func (p *SetupPrompter) PromptNamingMode(defaultMode string) string {
+func (p *SetupPrompter) PromptNamingMode(defaultMode string) (string, error) {
 	return promptNamingModeReader(p.reader, p.out, defaultMode)
 }
 
@@ -39,23 +39,36 @@ func (p *SetupPrompter) PromptNamingMode(defaultMode string) string {
 func RunSetup(
 	cfg *config.Config,
 	cfgPath string,
-	promptDestinationFn func(string) string,
-	promptNamingFn func(string) string,
+	promptDestinationFn func(string) (string, error),
+	promptNamingFn func(string) (string, error),
 ) error {
 	if cfg == nil {
 		return fmt.Errorf("config is required")
 	}
 
-	cfg.Destination.Path = config.ContractPath(promptDestinationFn(cfg.Destination.Path))
-	cfg.Naming.Mode = config.NormalizeNamingMode(promptNamingFn(cfg.Naming.Mode))
-
-	if cfgPath == "" {
-		return nil
+	dest, err := promptDestinationFn(cfg.Destination.Path)
+	if err != nil {
+		return err
 	}
-	return config.Save(cfg, cfgPath)
+	naming, err := promptNamingFn(cfg.Naming.Mode)
+	if err != nil {
+		return err
+	}
+	// Gather both accepted answers before changing either saved or in-memory
+	// settings. A failed save leaves the caller's effective config intact.
+	next := *cfg
+	next.Destination.Path = config.ContractPath(dest)
+	next.Naming.Mode = config.NormalizeNamingMode(naming)
+	if cfgPath != "" {
+		if err := config.Save(&next, cfgPath); err != nil {
+			return err
+		}
+	}
+	*cfg = next
+	return nil
 }
 
-func promptNamingModeReader(reader *bufio.Reader, out io.Writer, defaultMode string) string {
+func promptNamingModeReader(reader *bufio.Reader, out io.Writer, defaultMode string) (string, error) {
 	mode := config.NormalizeNamingMode(defaultMode)
 
 	for {
@@ -82,17 +95,17 @@ func promptNamingModeReader(reader *bufio.Reader, out io.Writer, defaultMode str
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			fmt.Fprintln(out)
-			return mode
+			return "", fmt.Errorf("setup cancelled: %w", err)
 		}
 		line = strings.TrimSpace(line)
 		if line == "" {
 			fmt.Fprintf(out, "Naming set to: %s\n", NamingModeLabel(mode))
-			return mode
+			return mode, nil
 		}
 
 		if chosen, ok := parseNamingChoice(line); ok {
 			fmt.Fprintf(out, "Naming set to: %s\n", NamingModeLabel(chosen))
-			return chosen
+			return chosen, nil
 		}
 
 		fmt.Fprintln(out, "Please enter 1 or 2.")

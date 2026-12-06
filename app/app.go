@@ -3,8 +3,10 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -35,7 +37,8 @@ type App struct {
 	printMu     sync.Mutex // groups copy progress and completion output; not a lock on all terminal output
 	cfg         *config.Config
 	logger      *cblog.Logger
-	inputChan   chan string // buffered input from stdin
+	input       io.Reader
+	inputChan   chan string // buffered input from the session reader
 	dryRun      bool
 	copiedModes map[string]bool    // modes completed this session
 	cardInvalid bool               // true when current card has no DCIM directory
@@ -69,7 +72,8 @@ type Config struct {
 	Logger     *cblog.Logger
 	DryRun     bool
 	Version    string
-	TargetPath string // analyze this path first; the detector still monitors removals
+	TargetPath string    // analyze this path first; the detector still monitors removals
+	Input      io.Reader // nil for callers that supply events directly
 
 	// Optional dependency overrides for tests.
 	newDetector  detectorFactory
@@ -109,6 +113,7 @@ func New(c Config) *App {
 		cardQueue:    make([]*detect.Card, 0),
 		cfg:          c.Cfg,
 		logger:       c.Logger,
+		input:        c.Input,
 		inputChan:    inputChan,
 		dryRun:       c.DryRun,
 		copiedModes:  make(map[string]bool),
@@ -184,6 +189,8 @@ func (a *App) drainInput() {
 // an outcome to this loop: removal, cancellation and copy completion must be
 // handled together before advancing to the next card.
 func (a *App) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	a.ctx = ctx
 	a.detector = a.newDetector()
 	if err := a.detector.Start(); err != nil {
@@ -191,7 +198,14 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	defer a.detector.Stop()
 
-	go readInput(ctx, a.inputChan)
+	if a.input != nil {
+		go func() {
+			readInput(ctx, a.input, a.inputChan)
+			// EOF is a request to leave the human session, not to keep an
+			// unattended watcher running with no way to enter commands.
+			cancel()
+		}()
+	}
 
 	// If a target path was specified, synthesize a card event immediately.
 	if a.targetPath != "" {
@@ -208,7 +222,9 @@ func (a *App) Run(ctx context.Context) error {
 			}
 
 		case input := <-a.inputChan:
-			a.handleInput(input)
+			if ctx.Err() == nil {
+				a.handleInput(input)
+			}
 
 		case out := <-a.copyDone:
 			a.handleCopyDone(out)
@@ -264,8 +280,8 @@ func (a *App) stopScanningLocked() {
 
 // Input is line-oriented: a menu key arrives after Enter. Cancellation can
 // interrupt the channel send, not an outstanding read from the terminal.
-func readInput(ctx context.Context, ch chan<- string) {
-	reader := newStdinReader()
+func readInput(ctx context.Context, in io.Reader, ch chan<- string) {
+	reader := bufio.NewReader(in)
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {

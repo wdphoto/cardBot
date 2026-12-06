@@ -2,9 +2,10 @@ package cmd
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/wdphoto/cardBot/app"
@@ -12,17 +13,10 @@ import (
 	"github.com/wdphoto/cardBot/pick"
 )
 
-func promptDestinationWithIO(defaultPath string, in *bufio.Reader, out io.Writer) string {
-	if in == nil {
-		in = bufio.NewReader(os.Stdin)
-	}
-	if out == nil {
-		out = os.Stdout
-	}
-
+func promptDestinationWithIO(ctx context.Context, defaultPath string, in *bufio.Reader, out io.Writer, folder func(context.Context, string) (string, error)) (string, error) {
 	fmt.Fprintln(out, "Welcome to cardBot!")
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "Where should cardBot copy your work?")
+	fmt.Fprintln(out, "Where should cardBot copy your work? (Setup saves these settings.)")
 	fmt.Fprintln(out)
 
 	expanded, err := config.ExpandPath(defaultPath)
@@ -30,48 +24,46 @@ func promptDestinationWithIO(defaultPath string, in *bufio.Reader, out io.Writer
 		expanded = defaultPath
 	}
 
-	picked, err := pick.Folder(expanded)
-	if err == nil && picked != "" {
+	picked, err := folder(ctx, expanded)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if errors.Is(err, pick.ErrCancelled) || (err == nil && picked == "") {
+		return "", pick.ErrCancelled
+	}
+	if err == nil {
 		fmt.Fprintf(out, "Destination: %s\n", picked)
-		return picked
+		return picked, nil
 	}
 
-	// Fallback: readline with shared buffered input.
+	// A picker that is unavailable may fall back to text input. Cancelling
+	// the picker is an explicit decision to stop, not a request to fall back.
 	return promptDestinationReadlineIO(expanded, in, out)
 }
 
-func promptDestinationReadlineIO(defaultPath string, in *bufio.Reader, out io.Writer) string {
-	if in == nil {
-		in = bufio.NewReader(os.Stdin)
-	}
-	if out == nil {
-		out = os.Stdout
-	}
-
+func promptDestinationReadlineIO(defaultPath string, in *bufio.Reader, out io.Writer) (string, error) {
 	fmt.Fprintf(out, "Destination [%s]: ", defaultPath)
-	line, _ := in.ReadString('\n')
-	// Strip only the line terminator so significant leading/trailing spaces in
-	// a manually entered path are preserved; blank/whitespace-only still defaults.
-	// A CR is removed only when it immediately precedes a stripped LF (CRLF), so
-	// a path ending in a literal CR at EOF is preserved.
-	if strings.HasSuffix(line, "\n") {
-		line = strings.TrimSuffix(line, "\n")
-		line = strings.TrimSuffix(line, "\r")
+	line, err := in.ReadString('\n')
+	if err != nil {
+		return "", fmt.Errorf("setup cancelled: %w", err)
 	}
+	// An entered blank line accepts the default; EOF does not. Strip only
+	// the line terminator so meaningful whitespace in paths is preserved.
+	line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 	if strings.TrimSpace(line) == "" {
-		return defaultPath
+		return defaultPath, nil
 	}
-	return line
+	return line, nil
 }
 
 // persistSetup saves the answers before touching the login job. A failed
-// save must not change what launchd starts at the next login.
-func persistSetup(cfg *config.Config, path string, status config.LoadStatus, destination, naming func(string) string, syncLogin func(*config.Config), out io.Writer) error {
+// save or cancelled prompt must not change what launchd starts at login.
+func persistSetup(cfg *config.Config, path string, status config.LoadStatus, destination, naming func(string) (string, error), syncLogin func(*config.Config), out io.Writer) error {
 	if path == "" || (status != config.LoadValid && status != config.LoadMissing) {
 		return fmt.Errorf("refusing setup: config at %q is not known to be valid or missing; repair it first", path)
 	}
 	if err := app.RunSetup(cfg, path, destination, naming); err != nil {
-		return fmt.Errorf("could not save config: %w", err)
+		return fmt.Errorf("setup not saved: %w", err)
 	}
 	syncLogin(cfg)
 	fprintSetupSummary(out, cfg)
@@ -87,7 +79,5 @@ func fprintSetupSummary(w io.Writer, cfg *config.Config) {
 	fmt.Fprintln(w, "Setup saved.")
 	fmt.Fprintln(w, "- Destination:", cfg.Destination.Path)
 	fmt.Fprintln(w, "- Naming mode:", app.NamingModeLabel(cfg.Naming.Mode))
-	// Daemon options (auto-launch, start-at-login) are intentionally not shown here.
-	// They remain disabled by default. Revisit in a future release.
 	fmt.Fprintln(w, "Tip: run `cardbot --setup` anytime to change these settings.")
 }

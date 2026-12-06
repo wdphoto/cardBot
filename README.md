@@ -87,7 +87,9 @@ Quit cardBot:
 
 `Ctrl+C`
 
-cardBot will automatically run the setup if no config file is present.
+In a terminal, cardBot offers first-time setup if no config file is present. Cancelling the folder picker or reaching EOF during setup leaves settings unchanged. Pressing Enter on an offered default accepts it.
+
+The foreground session requires terminal stdin and stderr. With redirected input or `CI=true`, a bare `cardbot` prints help and exits; explicitly requested sessions (a card path, `--setup` or `--dry-run`) report usage error 2 rather than prompting. `--no-input` disables interaction, and `--interactive` can override CI only when the actual input and prompt streams are terminals. The daemon remains a separate headless watcher.
 
 Update to the latest version:
 

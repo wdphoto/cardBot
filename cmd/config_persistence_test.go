@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -41,7 +43,7 @@ func TestSetupRequiresKnownLoadAndSuccessfulSave(t *testing.T) {
 			}
 			var out bytes.Buffer
 			prompted, synced := false, false
-			prompt := func(s string) string { prompted = true; return s }
+			prompt := func(s string) (string, error) { prompted = true; return s, nil }
 			err := persistSetup(config.Defaults(), path, status, prompt, prompt, func(*config.Config) { synced = true }, &out)
 			if (err == nil) != tc.wantSave || prompted != tc.wantPrompt || synced != tc.wantSave ||
 				strings.Contains(out.String(), "Setup saved.") != tc.wantSave {
@@ -53,6 +55,45 @@ func TestSetupRequiresKnownLoadAndSuccessfulSave(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSetupEOFDoesNotSaveOrSync(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	var out bytes.Buffer
+	synced := false
+	in := bufio.NewReader(strings.NewReader(""))
+	prompt := func(s string) (string, error) { return promptDestinationReadlineIO(s, in, &out) }
+	if err := persistSetup(config.Defaults(), path, config.LoadMissing, prompt, prompt, func(*config.Config) { synced = true }, &out); err == nil {
+		t.Fatal("EOF was treated as consent to save")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) || synced || strings.Contains(out.String(), "Setup saved.") {
+		t.Fatalf("cancelled setup changed state: %v synced=%v out=%q", err, synced, out.String())
+	}
+}
+
+func TestCancelledNamingLeavesExistingSettingsUntouched(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	cfg := config.Defaults()
+	if err := config.Save(cfg, path); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldDestination := cfg.Destination.Path
+	var out bytes.Buffer
+	synced := false
+	if err := persistSetup(cfg, path, config.LoadValid,
+		func(string) (string, error) { return "/different/destination", nil },
+		func(string) (string, error) { return "", io.EOF },
+		func(*config.Config) { synced = true }, &out); err == nil {
+		t.Fatal("cancelled naming saved settings")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) || cfg.Destination.Path != oldDestination || synced || strings.Contains(out.String(), "Setup saved.") {
+		t.Fatalf("cancel changed settings: err=%v synced=%v out=%q", err, synced, out.String())
 	}
 }
 

@@ -1,11 +1,15 @@
 // Package pick supplies the native folder chooser for setup. The caller in
-// cmd/setup.go falls back to a text prompt when Folder fails or returns no path.
+// cmd/setup.go falls back to a text prompt only when the picker is unavailable.
 package pick
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
+
+// ErrCancelled means the user dismissed the picker; do not start fallback setup.
+var ErrCancelled = errors.New("folder selection cancelled")
 
 func escapeAppleScriptPath(path string) string {
 	safe := strings.ReplaceAll(path, `\`, `\\`)
@@ -16,7 +20,12 @@ func escapeAppleScriptPath(path string) string {
 func folderPickerScript(defaultPath string) string {
 	safe := escapeAppleScriptPath(defaultPath)
 	return fmt.Sprintf(
-		`POSIX path of (choose folder with prompt "Where should cardBot copy your work?" default location POSIX file "%s")`,
+		`try
+    return POSIX path of (choose folder with prompt "Where should cardBot copy your work?" default location POSIX file "%s")
+on error errMsg number errNum
+    if errNum is -128 then return ""
+    error errMsg number errNum
+end try`,
 		safe,
 	)
 }

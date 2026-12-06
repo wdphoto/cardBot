@@ -1,23 +1,36 @@
 package app
 
 import (
-	"fmt"
-	"os"
+	"context"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/wdphoto/cardBot/config"
 )
 
-// Event-loop tests feed inputChan directly. Never consume the developer's stdin
-// or leave a test input goroutine blocked on an interactive terminal.
-func TestMain(m *testing.M) {
-	input, err := os.Open(os.DevNull)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+// Event-loop tests supply input events directly, without reading process
+// stdin. Only tests that exercise the actual reader provide an Input.
+func TestSessionEOFStopsWatcher(t *testing.T) {
+	fd := newFakeDetector()
+	a := New(Config{
+		Cfg:         config.Defaults(),
+		Input:       strings.NewReader(""),
+		newDetector: func() cardDetector { return fd },
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("EOF left an unattended watcher running")
 	}
-	original := os.Stdin
-	os.Stdin = input
-	code := m.Run()
-	os.Stdin = original
-	_ = input.Close()
-	os.Exit(code)
+	if a.phase != phaseShuttingDown {
+		t.Fatalf("phase=%v, want shutting down", a.phase)
+	}
 }

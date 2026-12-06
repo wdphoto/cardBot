@@ -38,6 +38,12 @@ func validateRootInvocation(cmd *cobra.Command, args []string, opts *interactive
 	if len(modes) > 1 {
 		return invalid("cannot combine %s", strings.Join(modes, ", "))
 	}
+	if opts.Interactive && opts.NoInput {
+		return invalid("cannot combine --interactive and --no-input")
+	}
+	if opts.Interactive && (opts.Daemon || opts.Reset || opts.Version) {
+		return invalid("--interactive is only for a foreground card session")
+	}
 	if opts.Reset && !opts.Yes {
 		return invalid("reset deletes saved settings; use --reset --yes to confirm")
 	}

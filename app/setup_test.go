@@ -3,7 +3,9 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,8 +22,8 @@ func TestRunSetup_WritesNamingModeToConfig(t *testing.T) {
 	err := RunSetup(
 		cfg,
 		cfgPath,
-		func(string) string { return "~/Pictures/Jobs" },
-		func(string) string { return config.NamingTimestamp },
+		func(string) (string, error) { return "~/Pictures/Jobs", nil },
+		func(string) (string, error) { return config.NamingTimestamp, nil },
 	)
 	if err != nil {
 		t.Fatalf("RunSetup error: %v", err)
@@ -54,8 +56,8 @@ func TestRunSetup_NormalizesInvalidNamingMode(t *testing.T) {
 	err := RunSetup(
 		cfg,
 		cfgPath,
-		func(string) string { return "~/Pictures/Jobs" },
-		func(string) string { return "banana" },
+		func(string) (string, error) { return "~/Pictures/Jobs", nil },
+		func(string) (string, error) { return "banana", nil },
 	)
 	if err != nil {
 		t.Fatalf("RunSetup error: %v", err)
@@ -82,8 +84,8 @@ func TestRunSetup_PreservesDaemonPreferences(t *testing.T) {
 	err := RunSetup(
 		cfg,
 		cfgPath,
-		func(string) string { return "~/Pictures/Jobs" },
-		func(string) string { return config.NamingTimestamp },
+		func(string) (string, error) { return "~/Pictures/Jobs", nil },
+		func(string) (string, error) { return config.NamingTimestamp, nil },
 	)
 	if err != nil {
 		t.Fatalf("RunSetup error: %v", err)
@@ -141,8 +143,8 @@ func TestPromptNamingMode_DefaultOriginal(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("\n"))
 	var out bytes.Buffer
 
-	mode := promptNamingModeReader(in, &out, config.NamingOriginal)
-	if mode != config.NamingOriginal {
+	mode, err := promptNamingModeReader(in, &out, config.NamingOriginal)
+	if err != nil || mode != config.NamingOriginal {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingOriginal)
 	}
 	if !strings.Contains(out.String(), "Choice [1]:") {
@@ -155,8 +157,8 @@ func TestPromptNamingMode_DefaultTimestamp(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("\n"))
 	var out bytes.Buffer
 
-	mode := promptNamingModeReader(in, &out, config.NamingTimestamp)
-	if mode != config.NamingTimestamp {
+	mode, err := promptNamingModeReader(in, &out, config.NamingTimestamp)
+	if err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingTimestamp)
 	}
 	if !strings.Contains(out.String(), "Choice [2]:") {
@@ -169,8 +171,8 @@ func TestPromptNamingMode_InvalidThenValid(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("x\n2\n"))
 	var out bytes.Buffer
 
-	mode := promptNamingModeReader(in, &out, config.NamingOriginal)
-	if mode != config.NamingTimestamp {
+	mode, err := promptNamingModeReader(in, &out, config.NamingOriginal)
+	if err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingTimestamp)
 	}
 	if !strings.Contains(out.String(), "Please enter 1 or 2.") {
@@ -183,9 +185,9 @@ func TestPromptNamingMode_EOF(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader(""))
 	var out bytes.Buffer
 
-	mode := promptNamingModeReader(in, &out, config.NamingTimestamp)
-	if mode != config.NamingTimestamp {
-		t.Fatalf("mode = %q, want %q (should return default on EOF)", mode, config.NamingTimestamp)
+	mode, err := promptNamingModeReader(in, &out, config.NamingTimestamp)
+	if !errors.Is(err, io.EOF) || mode != "" {
+		t.Fatalf("EOF returned mode=%q err=%v", mode, err)
 	}
 }
 
@@ -196,7 +198,7 @@ func TestSetupPrompter_SequentialPrompts(t *testing.T) {
 	var out bytes.Buffer
 	p := NewSetupPrompter(in, &out)
 
-	if mode := p.PromptNamingMode(config.NamingOriginal); mode != config.NamingTimestamp {
+	if mode, err := p.PromptNamingMode(config.NamingOriginal); err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("PromptNamingMode = %q, want %q", mode, config.NamingTimestamp)
 	}
 }

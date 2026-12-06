@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Validate command modes and target arguments before setup or writes. Reset requires `--yes`; invalid combinations and flag errors exit 2.
+- Require terminal input and prompts for foreground sessions; unattended calls never start setup, and cancelled/EOF setup does not save settings.
 
 ## 0.0.11
 

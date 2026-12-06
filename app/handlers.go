@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"math"
@@ -509,11 +508,6 @@ func formatElapsed(d time.Duration) string {
 		return fmt.Sprintf("%.1fs", tenths)
 	}
 	return fmt.Sprintf("%ds", int(d.Round(time.Second).Seconds()))
-}
-
-// newStdinReader creates a buffered reader for stdin.
-func newStdinReader() *bufio.Reader {
-	return bufio.NewReader(os.Stdin)
 }
 
 // launchTargetPath synthesizes a card from the given path and begins analysis
