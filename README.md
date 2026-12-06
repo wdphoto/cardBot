@@ -102,6 +102,8 @@ To run the setup again:
 cardbot --setup
 ```
 
+Resetting removes the saved settings file. Confirm that deliberately with `cardbot --reset --yes`. Reset cannot be combined with a card target, dry-run or another action; conflicting modes and invalid flags exit with status 2.
+
 
 ## Commands
 

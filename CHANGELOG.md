@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Validate command modes and target arguments before setup or writes. Reset requires `--yes`; invalid combinations and flag errors exit 2.
+
 ## 0.0.11
 
 - An unreadable part of a card or a file that changed size after planning can no longer earn a successful ingest receipt. Fix the cause and retry.

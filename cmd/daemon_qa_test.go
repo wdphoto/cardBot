@@ -65,9 +65,7 @@ func TestDaemonCommand_RejectsInteractiveFlags(t *testing.T) {
 			// Even a validation regression must not invoke real setup/detection.
 			root.RunE = func(*cobra.Command, []string) error { t.Fatal("daemon accepted interactive flag"); return nil }
 			root.SetArgs([]string{"--daemon", flag})
-			if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "none of the others") {
-				t.Fatalf("flag validation = %v", err)
-			}
+			requireUsageError(t, root.Execute())
 		})
 	}
 }

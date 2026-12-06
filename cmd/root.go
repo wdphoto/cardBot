@@ -5,9 +5,9 @@ package cmd
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -36,14 +36,16 @@ type BuildInfo struct {
 }
 
 type interactiveOptions struct {
+	Version       bool
 	Verbose       bool
 	Dest          string
 	DryRun        bool
 	Reset         bool
+	Yes           bool
 	Setup         bool
 	Daemon        bool
 	TargetPathB64 string
-	Args          []string
+	TargetPath    string
 }
 
 // Execute prints a returned error once. Handlers that already printed a
@@ -102,20 +104,16 @@ func NewRootCommand(info BuildInfo) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 1 {
-				return usageError(fmt.Errorf("unexpected arguments: %s", strings.Join(args[1:], " ")))
-			}
-			return nil
+			return validateRootInvocation(cmd, args, &opts)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 && looksLikeCommandToken(args[0]) {
-				return usageError(fmt.Errorf("unknown command %q\nKnown commands: self-update, install-daemon, uninstall-daemon, daemon-status, daemon-debug", args[0]))
-			}
-			if cmd.Flags().Changed("version") {
-				printVersion(info)
+			if opts.Version {
+				printVersion(cmd.OutOrStdout(), info)
 				return nil
 			}
-			opts.Args = args
+			if opts.Reset {
+				return runReset(cmd.OutOrStdout())
+			}
 			code := runInteractive(cmd.Context(), info, v, cmd.Flags(), opts)
 			if code != 0 {
 				return silentExit(code)
@@ -123,20 +121,19 @@ func NewRootCommand(info BuildInfo) *cobra.Command {
 			return nil
 		},
 	}
+	root.SetFlagErrorFunc(invocationError)
 
 	flags := root.Flags()
-	flags.Bool("version", false, "print version and exit")
+	flags.BoolVar(&opts.Version, "version", false, "print version and exit")
 	flags.BoolVar(&opts.Verbose, "verbose", false, "verbose startup output")
 	flags.StringVar(&opts.Dest, "dest", "", "destination path for copied cards")
 	flags.BoolVar(&opts.DryRun, "dry-run", false, "scan cards but do not copy files")
-	flags.BoolVar(&opts.Reset, "reset", false, "clear saved config and exit")
+	flags.BoolVar(&opts.Reset, "reset", false, "clear saved config and exit (requires --yes)")
+	flags.BoolVarP(&opts.Yes, "yes", "y", false, "confirm deletion of saved settings with --reset")
 	flags.BoolVar(&opts.Setup, "setup", false, "re-run first-time setup (destination, naming)")
 	flags.BoolVar(&opts.Daemon, "daemon", false, "run as background daemon watching for cards")
 	flags.StringVar(&opts.TargetPathB64, "target-path-b64", "", "internal: base64-encoded target card path")
 	_ = flags.MarkHidden("target-path-b64")
-	root.MarkFlagsMutuallyExclusive("daemon", "setup")
-	root.MarkFlagsMutuallyExclusive("daemon", "dry-run")
-	root.MarkFlagsMutuallyExclusive("daemon", "reset")
 	bindRootFlags(v, flags)
 
 	root.AddCommand(newSelfUpdateCommand(info))
@@ -219,7 +216,7 @@ func newDaemonStatusCommand(info BuildInfo) *cobra.Command {
 		Args:  noArgs("daemon-status"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.RecentLaunches < 0 {
-				return usageError(fmt.Errorf("--recent-launches must be >= 0"))
+				return invocationError(cmd, fmt.Errorf("--recent-launches must be >= 0"))
 			}
 			if code := runDaemonStatus(opts, info.Version); code != 0 {
 				return silentExit(code)
@@ -238,7 +235,7 @@ func newDaemonDebugCommand() *cobra.Command {
 		Short: "View or change daemon debug logging",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if _, err := parseDaemonDebugMode(args); err != nil {
-				return usageError(fmt.Errorf("%v\nUsage: cardbot daemon-debug [status|on|off]", err))
+				return invocationError(cmd, err)
 			}
 			return nil
 		},
@@ -256,7 +253,7 @@ func noArgs(name string) cobra.PositionalArgs {
 		if len(args) == 0 {
 			return nil
 		}
-		return usageError(fmt.Errorf("%s does not accept arguments: %s", name, strings.Join(args, " ")))
+		return invocationError(cmd, fmt.Errorf("%s does not accept arguments: %s", name, strings.Join(args, " ")))
 	}
 }
 
@@ -265,10 +262,6 @@ func noArgs(name string) cobra.PositionalArgs {
 // overrides. The daemon requires saved settings instead of prompting; only
 // the foreground path builds an App and hands it a signal-cancellable context.
 func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions) int {
-	if opts.Reset {
-		return runReset()
-	}
-
 	// --- Load config ---
 	cfgPath, err := config.Path()
 	if err != nil {
@@ -347,20 +340,8 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 		return runDaemonCommand(cfg, logger)
 	}
 
-	// The default Ghostty launcher passes the mount as one encoded flag. A
-	// manual target is positional; both feed the same foreground card flow.
-	targetPath := ""
-	if encoded := strings.TrimSpace(opts.TargetPathB64); encoded != "" {
-		decoded, decodeErr := base64.StdEncoding.DecodeString(encoded)
-		if decodeErr != nil {
-			fmt.Fprintf(os.Stderr, "Error: invalid --target-path-b64 value: %v\n", decodeErr)
-			return 1
-		}
-		targetPath = string(decoded)
-	}
-	if len(opts.Args) > 0 && strings.TrimSpace(targetPath) == "" {
-		targetPath = opts.Args[0]
-	}
+	// Dispatch already validated and decoded the single target, if supplied.
+	targetPath := opts.TargetPath
 
 	// Only a session waiting for arrivals checks for another interactive
 	// process here. A session started for a specific mount skips this guard.
@@ -516,26 +497,30 @@ func applyConfigOverrides(cfg *config.Config, v *viper.Viper, flags *pflag.FlagS
 	}
 }
 
-func printVersion(info BuildInfo) {
+func printVersion(out io.Writer, info BuildInfo) {
 	if info.Commit == "none" && info.Date == "unknown" {
-		fmt.Printf("cardbot %s\n", info.Version)
+		fmt.Fprintf(out, "cardbot %s\n", info.Version)
 		return
 	}
-	fmt.Printf("cardbot %s (commit: %s, built: %s)\n", info.Version, info.Commit, info.Date)
+	fmt.Fprintf(out, "cardbot %s (commit: %s, built: %s)\n", info.Version, info.Commit, info.Date)
 }
 
-func runReset() int {
+func runReset(out io.Writer) error {
 	cfgPath, err := config.Path()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: could not determine config path: %v\n", err)
-		return 1
+		return fmt.Errorf("could not determine config path: %w", err)
+	}
+	// Reset is explicitly a settings-file operation, not directory cleanup.
+	if info, err := os.Lstat(cfgPath); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("refusing to reset non-regular config at %s", cfgPath)
+	} else if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("checking config: %w", err)
 	}
 	if err := os.Remove(cfgPath); err != nil && !os.IsNotExist(err) {
-		fmt.Fprintf(os.Stderr, "Error: could not remove config: %v\n", err)
-		return 1
+		return fmt.Errorf("could not remove config: %w", err)
 	}
-	fmt.Println("Config cleared. Please restart cardBot.")
-	return 0
+	fmt.Fprintln(out, "Config cleared. Please restart cardBot.")
+	return nil
 }
 
 func looksLikeCommandToken(arg string) bool {
@@ -543,8 +528,8 @@ func looksLikeCommandToken(arg string) bool {
 	if trimmed == "" || strings.HasPrefix(trimmed, "-") {
 		return false
 	}
-	// Classify against the raw arg (the consumed target is opts.Args[0]) so
-	// significant edge whitespace cannot change the result.
+	// Classify against the raw arg so significant edge whitespace cannot
+	// change the result.
 	if isPathLikeArg(arg) {
 		return false
 	}
