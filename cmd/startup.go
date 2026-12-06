@@ -5,10 +5,8 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -28,21 +26,22 @@ type startupDeps struct {
 	folder      func(context.Context, string) (string, error)
 	other       func(context.Context, string, int) (bool, error)
 	checkUpdate func(context.Context, *cblog.Logger, string) (string, error)
-	syncLogin   func(*config.Config, *term.Presentation)
+	syncLogin   func(context.Context, *config.Config, *term.Presentation)
 	session     func(context.Context, app.Config, string) error
 }
 
 func defaultStartupDeps() startupDeps {
 	return startupDeps{
 		folder: pick.Folder,
-		other: func(_ context.Context, name string, pid int) (bool, error) {
-			return instance.HasOtherInteractiveProcess(name, pid)
-		},
-		checkUpdate: func(_ context.Context, logger *cblog.Logger, version string) (string, error) {
-			return app.MaybeCheckForUpdate(logger, version, update.CheckLatest)
+		other:  instance.HasOtherInteractiveProcess,
+		checkUpdate: func(ctx context.Context, logger *cblog.Logger, version string) (string, error) {
+			return app.MaybeCheckForUpdate(ctx, logger, version, update.CheckLatest)
 		},
 		syncLogin: syncDaemonAutoStartFromConfig,
 		session: func(ctx context.Context, settings app.Config, lastTS string) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			a := app.New(settings)
 			a.SetLastTS(lastTS)
 			if settings.TargetPath == "" {
@@ -60,6 +59,9 @@ func runInteractive(ctx context.Context, info BuildInfo, v *viper.Viper, flags *
 // The dispatcher has already validated mode/target and terminal input before
 // this stateful session path is reached. Query commands never enter it.
 func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, flags *pflag.FlagSet, opts interactiveOptions, streams commandStreams, deps startupDeps) int {
+	if ctx.Err() != nil {
+		return 1
+	}
 	cfgPath, err := config.Path()
 	if err != nil {
 		fmt.Fprintf(streams.errOut, "Warning: could not determine config path: %v\n", err)
@@ -91,21 +93,27 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 
 	// The UI is one presentation on stderr. stdout remains available for
 	// requested data from finite commands; it never carries session chrome.
+	if ctx.Err() != nil {
+		return 1
+	}
 	ui := streams.presentation(cfg.Output.Color, opts.Daemon || opts.NoInput)
 	input := bufio.NewReader(streams.in)
 	if opts.Setup || (cfgPath != "" && cfgStatus == config.LoadMissing) {
-		prompter := app.NewSetupPrompter(input, ui)
+		prompter := app.NewSetupPrompter(ctx, input, ui)
 		destination := func(defaultPath string) (string, error) {
 			return promptDestinationWithIO(ctx, defaultPath, input, ui, deps.folder)
 		}
-		if err := persistSetup(cfg, cfgPath, cfgStatus, destination, prompter.PromptNamingMode,
-			func(cfg *config.Config) { deps.syncLogin(cfg, ui) }, ui); err != nil {
+		if err := persistSetup(ctx, cfg, cfgPath, cfgStatus, destination, prompter.PromptNamingMode,
+			func(cfg *config.Config) { deps.syncLogin(ctx, cfg, ui) }, ui); err != nil {
 			ui.Printf("Error: %v\n", err)
 			return 1
 		}
 		cfgStatus = config.LoadValid
 	}
 
+	if ctx.Err() != nil {
+		return 1
+	}
 	// Effective one-run overrides must never be persisted by version stamping.
 	applyConfigOverrides(cfg, v, flags)
 	var logger *cblog.Logger
@@ -127,7 +135,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 		}
 	}
 	if opts.Daemon {
-		return runDaemonCommand(cfg, logger, ui)
+		return runDaemonCommand(ctx, cfg, logger, ui)
 	}
 
 	// Only an untargeted watcher checks for another interactive process.
@@ -138,6 +146,9 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 			processName = filepath.Base(exePath)
 		}
 		hasOther, checkErr := deps.other(ctx, processName, os.Getpid())
+		if ctx.Err() != nil {
+			return 1
+		}
 		if checkErr != nil {
 			ui.Printf("Warning: could not verify running instances: %v\n", checkErr)
 		} else if hasOther {
@@ -149,8 +160,9 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 		}
 	}
 
-	runCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	if ctx.Err() != nil {
+		return 1
+	}
 	for _, warning := range cfgWarnings {
 		ui.Printf("%s Warning: %s\n", ui.Timestamp(term.Ts()), warning)
 		if logger != nil {
@@ -163,8 +175,16 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	printLogo(ui)
 	ts1 := term.Ts()
 	if s := ui.StartSpinner(fmt.Sprintf("%s %s ", ui.Timestamp(ts1), startupMessage(info.Version))); s != nil {
-		time.Sleep(300 * time.Millisecond)
+		timer := time.NewTimer(300 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+		}
+		timer.Stop()
 		s.Stop()
+	}
+	if ctx.Err() != nil {
+		return 1
 	}
 	ui.CompleteLine("%s %s ✓", ui.Timestamp(ts1), startupMessage(info.Version))
 
@@ -175,6 +195,9 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 			}
 		}
 		if cfgStatus == config.LoadValid {
+			if ctx.Err() != nil {
+				return 1
+			}
 			if err := config.RecordVersion(cfgPath, info.Version); err != nil {
 				ui.Printf("Warning: could not record current version: %v\n", err)
 			}
@@ -193,9 +216,12 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 	if s == nil {
 		ui.Printf("%s Checking for updates…\n", prefix)
 	}
-	latest, updateErr := deps.checkUpdate(runCtx, logger, info.Version)
+	latest, updateErr := deps.checkUpdate(ctx, logger, info.Version)
 	if s != nil {
 		s.Stop()
+	}
+	if ctx.Err() != nil {
+		return 1
 	}
 	mark := "✓"
 	if updateErr != nil {
@@ -210,7 +236,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 		ui.Printf("%s Dry-run mode — no files will be copied\n", ui.Timestamp(term.Ts()))
 	}
 
-	if err := deps.session(runCtx, app.Config{
+	if err := deps.session(ctx, app.Config{
 		Cfg: cfg, Logger: logger, DryRun: opts.DryRun, Version: info.Version,
 		TargetPath: opts.TargetPath, Input: input, UI: ui,
 	}, ts2); err != nil {

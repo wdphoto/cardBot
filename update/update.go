@@ -121,6 +121,9 @@ func SelfUpdateForPlatform(ctx context.Context, client *http.Client, apiBase, re
 		return "", fmt.Errorf("%w: %s", ErrChecksumMissing, assetName)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	// Stage beside the executable so publication is a same-filesystem rename.
 	// Until the release checksum matches and the temporary is synced and
 	// closed, the installed executable is left alone.
@@ -156,6 +159,9 @@ func SelfUpdateForPlatform(ctx context.Context, client *http.Client, apiBase, re
 		return "", fmt.Errorf("closing temp file: %w", err)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if err := os.Rename(tmpPath, executablePath); err != nil {
 		return "", fmt.Errorf("replacing binary: %w", err)
 	}

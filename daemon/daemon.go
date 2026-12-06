@@ -5,15 +5,14 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/wdphoto/cardBot/detect"
@@ -29,8 +28,6 @@ type detector interface {
 	Start() error
 	Stop()
 	Events() <-chan detect.Event
-	Eject(path string) error
-	Remove(path string)
 }
 
 // Config holds the settings for creating a new Daemon.
@@ -74,7 +71,6 @@ type Daemon struct {
 	pidPath           string
 	pidPathErr        error
 	mu                sync.Mutex
-	sigChan           chan os.Signal
 	enforceSingleton  bool
 }
 
@@ -102,7 +98,6 @@ func New(c Config) *Daemon {
 	}
 	pidPath, pidPathErr := pidPathFn() // Run reports errors before starting detection.
 
-	sigChan := make(chan os.Signal, 1)
 	enforceSingleton := c.enforceSingleton || c.newDetector == nil
 	out := c.Output
 	if out == nil {
@@ -118,7 +113,6 @@ func New(c Config) *Daemon {
 		now:               now,
 		pidPath:           pidPath,
 		pidPathErr:        pidPathErr,
-		sigChan:           sigChan,
 		enforceSingleton:  enforceSingleton,
 	}
 }
@@ -132,8 +126,11 @@ func PidPath() (string, error) {
 	return filepath.Join(home, ".cardbot", "cardbot.pid"), nil
 }
 
-// Run starts the daemon event loop. It blocks until SIGINT/SIGTERM.
-func (d *Daemon) Run() error {
+// Run starts the daemon event loop until its caller cancels the context.
+func (d *Daemon) Run(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if d.enforceSingleton {
 		if d.pidPathErr != nil {
 			return fmt.Errorf("resolving daemon PID path: %w", d.pidPathErr)
@@ -142,9 +139,6 @@ func (d *Daemon) Run() error {
 			return errors.New("daemon PID path is required for singleton enforcement")
 		}
 	}
-
-	signal.Notify(d.sigChan, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(d.sigChan)
 
 	var lock *processLock
 	if d.enforceSingleton && d.pidPath != "" {
@@ -162,6 +156,9 @@ func (d *Daemon) Run() error {
 		defer lock.Close()
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// The lock above enforces one watcher on supported platforms. The PID file
 	// is a separate aid for status and cleanup, not what grants ownership.
 	if d.pidPath != "" {
@@ -179,13 +176,15 @@ func (d *Daemon) Run() error {
 		}
 	}
 
+	defer removePID()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	detector := d.newDetector()
 	if err := detector.Start(); err != nil {
-		removePID()
 		return fmt.Errorf("starting detector: %w", err)
 	}
 	defer detector.Stop()
-	defer removePID()
 
 	fmt.Fprintf(d.out, "[%s] cardBot daemon started — watching for cards...\n", term.Ts())
 
@@ -198,7 +197,7 @@ func (d *Daemon) Run() error {
 				d.handleRemoval(event.RemovedPath)
 			}
 
-		case <-d.sigChan:
+		case <-ctx.Done():
 			fmt.Fprintf(d.out, "[%s] Daemon shutting down\n", term.Ts())
 			return nil
 		}

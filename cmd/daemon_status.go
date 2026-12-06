@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -73,8 +74,12 @@ type daemonStatusLAReport struct {
 	Error     string `json:"error,omitempty"`
 }
 
-func runDaemonStatus(opts daemonStatusOptions, version string, out, errOut io.Writer) int {
-	return writeDaemonStatus(opts, collectDaemonStatusReport(opts, version), out, errOut)
+func runDaemonStatus(ctx context.Context, opts daemonStatusOptions, version string, out, errOut io.Writer) int {
+	report := collectDaemonStatusReport(ctx, opts, version)
+	if ctx.Err() != nil {
+		return 1
+	}
+	return writeDaemonStatus(opts, report, out, errOut)
 }
 
 func writeDaemonStatus(opts daemonStatusOptions, report daemonStatusReport, out, errOut io.Writer) int {
@@ -92,12 +97,15 @@ func writeDaemonStatus(opts daemonStatusOptions, report daemonStatusReport, out,
 	return 0
 }
 
-func collectDaemonStatusReport(opts daemonStatusOptions, version string) daemonStatusReport {
-	return collectDaemonStatusReportWith(opts, version, instance.HasOtherProcess, collectDaemonInstanceStatus, launch.CurrentStatus)
+func collectDaemonStatusReport(ctx context.Context, opts daemonStatusOptions, version string) daemonStatusReport {
+	return collectDaemonStatusReportWith(ctx, opts, version,
+		func(name string, pid int) (bool, error) { return instance.HasOtherProcess(ctx, name, pid) },
+		func() daemonStatusDIReport { return collectDaemonInstanceStatus(ctx) },
+		func() (launch.Status, error) { return launch.CurrentStatus(ctx) })
 }
 
 // Inject host checks so report tests never inspect live processes or launchd.
-func collectDaemonStatusReportWith(opts daemonStatusOptions, version string,
+func collectDaemonStatusReportWith(ctx context.Context, opts daemonStatusOptions, version string,
 	checkProcess func(string, int) (bool, error),
 	checkDaemon func() daemonStatusDIReport,
 	checkLaunchAgent func() (launch.Status, error),
@@ -146,6 +154,9 @@ func collectDaemonStatusReportWith(opts daemonStatusOptions, version string,
 		Debug:            cfg.Daemon.Debug,
 	}
 
+	if ctx.Err() != nil {
+		return report
+	}
 	// Check if a daemon is currently running via PID file.
 	report.DaemonInstance = checkDaemon()
 
@@ -155,7 +166,7 @@ func collectDaemonStatusReportWith(opts daemonStatusOptions, version string,
 		if err != nil {
 			report.RecentLauncherExecError = fmt.Sprintf("resolving log path: %v", err)
 		} else {
-			lines, readErr := readRecentLauncherExecLines(logPath, opts.RecentLaunches)
+			lines, readErr := readRecentLauncherExecLines(ctx, logPath, opts.RecentLaunches)
 			if readErr != nil {
 				report.RecentLauncherExecError = readErr.Error()
 			} else {
@@ -164,7 +175,7 @@ func collectDaemonStatusReportWith(opts daemonStatusOptions, version string,
 		}
 	}
 
-	if !report.LaunchAgent.Supported {
+	if !report.LaunchAgent.Supported || ctx.Err() != nil {
 		return report
 	}
 
@@ -196,7 +207,7 @@ func collectSingleInstanceGuardStatus(processName string, selfPID int, checker f
 	return report
 }
 
-func collectDaemonInstanceStatus() daemonStatusDIReport {
+func collectDaemonInstanceStatus(ctx context.Context) daemonStatusDIReport {
 	report := daemonStatusDIReport{}
 
 	pidPath, err := daemon.PidPath()
@@ -238,7 +249,7 @@ func collectDaemonInstanceStatus() daemonStatusDIReport {
 	if exe, exeErr := os.Executable(); exeErr == nil {
 		expectedName = filepath.Base(exe)
 	}
-	matches, matchErr := instance.ProcessMatches(pid, expectedName)
+	matches, matchErr := instance.ProcessMatches(ctx, pid, expectedName)
 	if matchErr != nil {
 		report.CheckError = fmt.Sprintf("verifying PID process identity: %v", matchErr)
 		return report
@@ -324,7 +335,7 @@ func fprintDaemonStatusReport(w io.Writer, report daemonStatusReport) {
 	fmt.Fprintf(w, "LaunchAgent loaded: %s\n", boolEnabled(report.LaunchAgent.Loaded))
 }
 
-func readRecentLauncherExecLines(logPath string, limit int) ([]string, error) {
+func readRecentLauncherExecLines(ctx context.Context, logPath string, limit int) ([]string, error) {
 	if strings.TrimSpace(logPath) == "" {
 		return nil, fmt.Errorf("log path is empty")
 	}
@@ -332,7 +343,7 @@ func readRecentLauncherExecLines(logPath string, limit int) ([]string, error) {
 		return []string{}, nil
 	}
 
-	current, err := readRecentMatchingLogLines(logPath, "Launcher exec:", limit)
+	current, err := readRecentMatchingLogLines(ctx, logPath, "Launcher exec:", limit)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return nil, err
@@ -345,7 +356,7 @@ func readRecentLauncherExecLines(logPath string, limit int) ([]string, error) {
 	}
 
 	remaining := limit - len(current)
-	older, oldErr := readRecentMatchingLogLines(logPath+".old", "Launcher exec:", remaining)
+	older, oldErr := readRecentMatchingLogLines(ctx, logPath+".old", "Launcher exec:", remaining)
 	if oldErr != nil {
 		if os.IsNotExist(oldErr) {
 			return current, nil
@@ -357,7 +368,10 @@ func readRecentLauncherExecLines(logPath string, limit int) ([]string, error) {
 	return append(older, current...), nil
 }
 
-func readRecentMatchingLogLines(path, needle string, limit int) ([]string, error) {
+func readRecentMatchingLogLines(ctx context.Context, path, needle string, limit int) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if limit <= 0 {
 		return []string{}, nil
 	}
@@ -379,6 +393,9 @@ func readRecentMatchingLogLines(path, needle string, limit int) ([]string, error
 	next := 0
 
 	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		line := strings.TrimSpace(strings.TrimSuffix(scanner.Text(), "\r"))
 		if line == "" || !strings.Contains(line, needle) {
 			continue

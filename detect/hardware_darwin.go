@@ -4,7 +4,6 @@ package detect
 
 import (
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -140,7 +139,7 @@ type diskUtilInfo struct {
 }
 
 func getDeviceID(mountPath string) (string, error) {
-	out, err := exec.Command("diskutil", "info", mountPath).Output()
+	out, err := queryHardware("diskutil", "info", mountPath)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +153,7 @@ func getDiskUtilInfo(deviceID, parentDisk string) (*diskUtilInfo, error) {
 	info := &diskUtilInfo{}
 
 	// Parent disk for physical properties
-	out, err := exec.Command("diskutil", "info", parentDisk).Output()
+	out, err := queryHardware("diskutil", "info", parentDisk)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +174,7 @@ func getDiskUtilInfo(deviceID, parentDisk string) (*diskUtilInfo, error) {
 	}
 
 	// Partition for volume properties
-	out, err = exec.Command("diskutil", "info", deviceID).Output()
+	out, err = queryHardware("diskutil", "info", deviceID)
 	if err != nil {
 		return info, nil
 	}
@@ -210,7 +209,7 @@ type nvmeInfo struct {
 // getNVMeInfo queries system_profiler SPNVMeDataType and finds the entry
 // matching the given BSD name (e.g. "disk4").
 func getNVMeInfo(bsdName string) (*nvmeInfo, error) {
-	out, err := exec.Command("system_profiler", "SPNVMeDataType").Output()
+	out, err := queryHardware("system_profiler", "SPNVMeDataType")
 	if err != nil {
 		return nil, err
 	}

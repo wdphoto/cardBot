@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -69,8 +70,19 @@ func silentExit(code int) error {
 
 // Execute builds and runs the cardbot command tree, returning a process exit code.
 func Execute(info BuildInfo) int {
-	root := NewRootCommand(info)
-	if err := root.Execute(); err != nil {
+	ctx, stop := notifySignals(context.Background())
+	defer stop()
+	return executeRoot(ctx, NewRootCommand(info))
+}
+
+func executeRoot(ctx context.Context, root *cobra.Command) int {
+	err := root.ExecuteContext(ctx)
+	var interruption interrupted
+	if errors.As(context.Cause(ctx), &interruption) {
+		fmt.Fprintln(root.ErrOrStderr(), interruption)
+		return interruption.exitCode()
+	}
+	if err != nil {
 		var cmdErr commandError
 		if errors.As(err, &cmdErr) {
 			if !cmdErr.silent && cmdErr.err != nil {
@@ -108,7 +120,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 				return nil
 			}
 			if opts.Reset {
-				return runReset(cmd.OutOrStdout())
+				return runReset(cmd.Context(), cmd.OutOrStdout())
 			}
 			streams := runtime.streams(cmd)
 			allowed, err := sessionAllowed(cmd, opts, streams.capabilities)
@@ -148,6 +160,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	root.AddCommand(newUninstallDaemonCommand())
 	root.AddCommand(newDaemonStatusCommand(info))
 	root.AddCommand(newDaemonDebugCommand())
+	configureLifetime(root)
 
 	return root
 }
@@ -179,7 +192,7 @@ func newSelfUpdateCommand(info BuildInfo) *cobra.Command {
 		SilenceErrors: true,
 		Args:          noArgs("self-update"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if code := app.RunSelfUpdate(info.Version, cmd.OutOrStdout(), commandPresentation(cmd)); code != 0 {
+			if code := app.RunSelfUpdate(cmd.Context(), info.Version, cmd.OutOrStdout(), commandPresentation(cmd)); code != 0 {
 				return silentExit(code)
 			}
 			return nil
@@ -193,7 +206,7 @@ func newInstallDaemonCommand() *cobra.Command {
 		Short: "Install the LaunchAgent daemon",
 		Args:  noArgs("install-daemon"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if code := runInstallDaemonCommand(cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
+			if code := runInstallDaemonCommand(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
 			}
 			return nil
@@ -207,7 +220,7 @@ func newUninstallDaemonCommand() *cobra.Command {
 		Short: "Uninstall the LaunchAgent daemon",
 		Args:  noArgs("uninstall-daemon"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if code := runUninstallDaemonCommand(cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
+			if code := runUninstallDaemonCommand(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
 			}
 			return nil
@@ -225,7 +238,7 @@ func newDaemonStatusCommand(info BuildInfo) *cobra.Command {
 			if opts.RecentLaunches < 0 {
 				return invocationError(cmd, fmt.Errorf("--recent-launches must be >= 0"))
 			}
-			if code := runDaemonStatus(opts, info.Version, cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
+			if code := runDaemonStatus(cmd.Context(), opts, info.Version, cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
 			}
 			return nil
@@ -247,7 +260,7 @@ func newDaemonDebugCommand() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if code := runDaemonDebugCommand(args, cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
+			if code := runDaemonDebugCommand(cmd.Context(), args, cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
 			}
 			return nil
@@ -301,7 +314,7 @@ func printVersion(out io.Writer, info BuildInfo) {
 	fmt.Fprintf(out, "cardbot %s (commit: %s, built: %s)\n", info.Version, info.Commit, info.Date)
 }
 
-func runReset(out io.Writer) error {
+func runReset(ctx context.Context, out io.Writer) error {
 	cfgPath, err := config.Path()
 	if err != nil {
 		return fmt.Errorf("could not determine config path: %w", err)
@@ -311,6 +324,9 @@ func runReset(out io.Writer) error {
 		return fmt.Errorf("refusing to reset non-regular config at %s", cfgPath)
 	} else if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("checking config: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := os.Remove(cfgPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("could not remove config: %w", err)

@@ -3,6 +3,7 @@
 package launch
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -25,8 +26,14 @@ type Options struct {
 // Open asks the terminal to start a separate foreground cardbot for the
 // mount. Success means the launch command returned successfully, not that
 // the foreground process acquired the card or completed an ingest.
-func Open(opts Options) error {
-	return openWith(opts, runCommand)
+func Open(ctx context.Context, opts Options) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return openWith(opts, func(name string, args ...string) error {
+		_, err := runCommandOutput(ctx, name, args...)
+		return err
+	})
 }
 
 func openWith(opts Options, run commandRunner) error {
@@ -83,7 +90,13 @@ func openWith(opts Options, run commandRunner) error {
 			return err
 		}
 		debugf("generated command script: %s", scriptPath)
-		return runLogged("open", scriptPath)
+		if err := runLogged("open", scriptPath); err != nil {
+			// On success the terminal may still need the script. On failure
+			// remove only this launch's own temporary file.
+			_ = os.Remove(scriptPath)
+			return err
+		}
+		return nil
 	}
 
 	if isTerminalApp(app) {

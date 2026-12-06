@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // label is intentionally retained for LaunchAgent upgrade/uninstall stability.
@@ -29,7 +31,10 @@ type Status struct {
 
 // Install creates/updates the cardBot LaunchAgent plist and loads it with launchctl.
 // Returns the plist path.
-func Install(binaryPath string) (string, error) {
+func Install(ctx context.Context, binaryPath string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if runtime.GOOS != "darwin" {
 		return "", fmt.Errorf("launch agents are only supported on macOS")
 	}
@@ -37,12 +42,15 @@ func Install(binaryPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving home directory: %w", err)
 	}
-	return installWith(binaryPath, home, os.Getuid(), runCommandOutput)
+	return installWith(binaryPath, home, os.Getuid(), commandOutput(ctx))
 }
 
 // Uninstall unloads and removes the cardBot LaunchAgent plist.
 // Returns the plist path.
-func Uninstall() (string, error) {
+func Uninstall(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if runtime.GOOS != "darwin" {
 		return "", fmt.Errorf("launch agents are only supported on macOS")
 	}
@@ -50,12 +58,15 @@ func Uninstall() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving home directory: %w", err)
 	}
-	return uninstallWith(home, os.Getuid(), runCommandOutput)
+	return uninstallWith(home, os.Getuid(), commandOutput(ctx))
 }
 
 // CurrentStatus reports whether cardBot's LaunchAgent plist is installed
 // and currently loaded in launchd.
-func CurrentStatus() (Status, error) {
+func CurrentStatus(ctx context.Context) (Status, error) {
+	if err := ctx.Err(); err != nil {
+		return Status{}, err
+	}
 	if runtime.GOOS != "darwin" {
 		return Status{}, fmt.Errorf("launch agents are only supported on macOS")
 	}
@@ -63,7 +74,7 @@ func CurrentStatus() (Status, error) {
 	if err != nil {
 		return Status{}, fmt.Errorf("resolving home directory: %w", err)
 	}
-	return statusWith(home, os.Getuid(), runCommandOutput)
+	return statusWith(home, os.Getuid(), commandOutput(ctx))
 }
 
 func installWith(binaryPath, home string, uid int, run outputCommandRunner) (string, error) {
@@ -176,14 +187,24 @@ func renderPlist(binaryPath string) string {
 `, label, escaped.String())
 }
 
-func runCommand(name string, args ...string) error {
-	_, err := runCommandOutput(name, args...)
-	return err
+func commandOutput(ctx context.Context) outputCommandRunner {
+	return func(name string, args ...string) ([]byte, error) {
+		return runCommandOutput(ctx, name, args...)
+	}
 }
 
-func runCommandOutput(name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
+func runCommandOutput(ctx context.Context, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return out, fmt.Errorf("%s: %w", name, ctx.Err())
+	}
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {

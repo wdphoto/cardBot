@@ -11,6 +11,7 @@ import (
 	"github.com/wdphoto/cardBot/app"
 	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/pick"
+	"github.com/wdphoto/cardBot/term"
 )
 
 func promptDestinationWithIO(ctx context.Context, defaultPath string, in *bufio.Reader, out io.Writer, folder func(context.Context, string) (string, error)) (string, error) {
@@ -38,12 +39,12 @@ func promptDestinationWithIO(ctx context.Context, defaultPath string, in *bufio.
 
 	// A picker that is unavailable may fall back to text input. Cancelling
 	// the picker is an explicit decision to stop, not a request to fall back.
-	return promptDestinationReadlineIO(expanded, in, out)
+	return promptDestinationReadlineIO(ctx, expanded, in, out)
 }
 
-func promptDestinationReadlineIO(defaultPath string, in *bufio.Reader, out io.Writer) (string, error) {
+func promptDestinationReadlineIO(ctx context.Context, defaultPath string, in *bufio.Reader, out io.Writer) (string, error) {
 	fmt.Fprintf(out, "Destination [%s]: ", defaultPath)
-	line, err := in.ReadString('\n')
+	line, err := term.ReadLine(ctx, in)
 	if err != nil {
 		return "", fmt.Errorf("setup cancelled: %w", err)
 	}
@@ -58,12 +59,15 @@ func promptDestinationReadlineIO(defaultPath string, in *bufio.Reader, out io.Wr
 
 // persistSetup saves the answers before touching the login job. A failed
 // save or cancelled prompt must not change what launchd starts at login.
-func persistSetup(cfg *config.Config, path string, status config.LoadStatus, destination, naming func(string) (string, error), syncLogin func(*config.Config), out io.Writer) error {
+func persistSetup(ctx context.Context, cfg *config.Config, path string, status config.LoadStatus, destination, naming func(string) (string, error), syncLogin func(*config.Config), out io.Writer) error {
 	if path == "" || (status != config.LoadValid && status != config.LoadMissing) {
 		return fmt.Errorf("refusing setup: config at %q is not known to be valid or missing; repair it first", path)
 	}
-	if err := app.RunSetup(cfg, path, destination, naming); err != nil {
+	if err := app.RunSetup(ctx, cfg, path, destination, naming); err != nil {
 		return fmt.Errorf("setup not saved: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	syncLogin(cfg)
 	fprintSetupSummary(out, cfg)

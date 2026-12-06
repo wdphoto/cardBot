@@ -65,9 +65,9 @@ static void scheduleOnRunLoop(DASessionRef session, CFRunLoopRef runLoop) {
 */
 import "C"
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -198,9 +198,10 @@ func (d *Detector) Events() <-chan Event {
 }
 
 // Eject fully ejects the volume at the given path (unmount + release hardware).
-func (d *Detector) Eject(path string) error {
-	cmd := exec.Command("diskutil", "eject", path)
-	if err := cmd.Run(); err != nil {
+func (d *Detector) Eject(ctx context.Context, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, ejectTimeout)
+	defer cancel()
+	if err := runDeviceCommand(ctx, "diskutil", "eject", path); err != nil {
 		return fmt.Errorf("failed to eject %s: %w", path, err)
 	}
 	return nil

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -149,7 +150,7 @@ func TestReadRecentLauncherExecLines_CurrentLogOnly(t *testing.T) {
 		t.Fatalf("write log: %v", err)
 	}
 
-	lines, err := readRecentLauncherExecLines(path, 2)
+	lines, err := readRecentLauncherExecLines(context.Background(), path, 2)
 	if err != nil {
 		t.Fatalf("readRecentLauncherExecLines error: %v", err)
 	}
@@ -176,7 +177,7 @@ func TestReadRecentLauncherExecLines_FallsBackToOldLog(t *testing.T) {
 		t.Fatalf("write old log: %v", err)
 	}
 
-	lines, err := readRecentLauncherExecLines(path, 3)
+	lines, err := readRecentLauncherExecLines(context.Background(), path, 3)
 	if err != nil {
 		t.Fatalf("readRecentLauncherExecLines error: %v", err)
 	}
@@ -195,7 +196,7 @@ func TestCollectDaemonStatusReport_AppliesEnvOverrides(t *testing.T) {
 	isolatedDaemonConfigPath(t)
 	t.Setenv("CARDBOT_DESTINATION", "/tmp/cardbot-env")
 
-	report := collectDaemonStatusReportWith(daemonStatusOptions{}, "dev",
+	report := collectDaemonStatusReportWith(context.Background(), daemonStatusOptions{}, "dev",
 		func(string, int) (bool, error) { return false, nil },
 		func() daemonStatusDIReport { return daemonStatusDIReport{} },
 		func() (launch.Status, error) { return launch.Status{}, nil },
@@ -209,7 +210,7 @@ func TestCollectDaemonStatusReport_PreservesTrailingSpaceWorkingDir(t *testing.T
 	isolatedDaemonConfigPath(t)
 	t.Setenv("CARDBOT_DESTINATION", "/tmp/cardbot-env  ")
 
-	report := collectDaemonStatusReportWith(daemonStatusOptions{}, "dev",
+	report := collectDaemonStatusReportWith(context.Background(), daemonStatusOptions{}, "dev",
 		func(string, int) (bool, error) { return false, nil },
 		func() daemonStatusDIReport { return daemonStatusDIReport{} },
 		func() (launch.Status, error) { return launch.Status{}, nil },

@@ -37,8 +37,8 @@ func (f *fakeDetector) Stop() { f.stopped.Store(true) }
 func (f *fakeDetector) Events() <-chan detect.Event {
 	return f.events
 }
-func (f *fakeDetector) Eject(path string) error { return nil }
-func (f *fakeDetector) Remove(path string)      {}
+func (f *fakeDetector) Eject(_ context.Context, path string) error { return nil }
+func (f *fakeDetector) Remove(path string)                         {}
 
 func TestPhaseString(t *testing.T) {
 	t.Parallel()

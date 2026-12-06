@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -18,7 +19,10 @@ const (
 
 // daemon-debug operates on saved settings. The watcher takes its copy of
 // the debug flag at startup in runDaemonCommand; this is not a live toggle.
-func runDaemonDebugCommand(args []string, out, errOut io.Writer) int {
+func runDaemonDebugCommand(ctx context.Context, args []string, out, errOut io.Writer) int {
+	if ctx.Err() != nil {
+		return 1
+	}
 	mode, err := parseDaemonDebugMode(args)
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: %v\n", err)
@@ -65,6 +69,9 @@ func runDaemonDebugCommand(args []string, out, errOut io.Writer) int {
 			cfg.Daemon.StartAtLogin = false
 		}
 
+		if ctx.Err() != nil {
+			return 1
+		}
 		if err := config.Save(cfg, cfgPath); err != nil {
 			fmt.Fprintf(errOut, "Error: could not save config: %v\n", err)
 			return 1

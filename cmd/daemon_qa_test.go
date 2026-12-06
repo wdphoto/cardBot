@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,13 +93,13 @@ func TestDaemonInstallPreflightsAndReportsPartialFailure(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installDaemonWith("/fixture/cardbot", func(string) (string, error) { t.Fatal("bootstrapped with malformed config"); return "", nil }); err == nil {
+	if _, err := installDaemonWith(context.Background(), "/fixture/cardbot", func(string) (string, error) { t.Fatal("bootstrapped with malformed config"); return "", nil }); err == nil {
 		t.Fatal("expected preflight error")
 	}
 	if err := config.Save(config.Defaults(), path); err != nil {
 		t.Fatal(err)
 	}
-	_, err := installDaemonWith("/fixture/cardbot", func(string) (string, error) {
+	_, err := installDaemonWith(context.Background(), "/fixture/cardbot", func(string) (string, error) {
 		if err := os.Rename(path, path+".old"); err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +129,7 @@ func TestDaemonInstall_ReportsPreferencesWriteError(t *testing.T) {
 		os.Remove(f.Name())
 		t.Skip("directory remains writable")
 	}
-	_, err := installDaemonWith("fixture", func(string) (string, error) { return "fixture.plist", nil })
+	_, err := installDaemonWith(context.Background(), "fixture", func(string) (string, error) { return "fixture.plist", nil })
 	if err == nil || !strings.Contains(err.Error(), "login preferences were not saved") {
 		t.Fatalf("install: %v", err)
 	}

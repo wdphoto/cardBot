@@ -5,6 +5,7 @@
 - Validate command modes and target arguments before setup or writes. Reset requires `--yes`; invalid combinations and flag errors exit 2.
 - Require terminal input and prompts for foreground sessions; unattended calls never start setup, and cancelled/EOF setup does not save settings.
 - Reserve stdout for requested command results and render the session on stderr. Respect terminal capabilities, no-color settings and CI when styling and animating output.
+- Propagate command cancellation through setup, startup, daemon helpers and update; report SIGINT/SIGTERM as 130/143, support operation timeouts, and stop before publishing a cancelled update.
 
 ## 0.0.11
 

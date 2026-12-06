@@ -14,16 +14,16 @@ import (
 	"github.com/wdphoto/cardBot/update"
 )
 
-const (
-	updateCheckTimeout = 5 * time.Second
-	selfUpdateTimeout  = 60 * time.Second
-)
+const updateCheckTimeout = 5 * time.Second
 
 // MaybeCheckForUpdate looks up a version for the foreground startup banner.
 // An offline check need not stop ingest; only RunSelfUpdate requests installation.
-func MaybeCheckForUpdate(logger *cblog.Logger, version string, checker updateChecker) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
+func MaybeCheckForUpdate(ctx context.Context, logger *cblog.Logger, version string, checker updateChecker) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, updateCheckTimeout)
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	res, err := checker(ctx, nil, update.DefaultAPIBase, update.DefaultRepo, version)
 	if err != nil {
 		if logger != nil {
@@ -45,7 +45,10 @@ func MaybeCheckForUpdate(logger *cblog.Logger, version string, checker updateChe
 }
 
 // RunSelfUpdate performs a self-update to the latest version.
-func RunSelfUpdate(version string, out io.Writer, ui *term.Presentation) int {
+func RunSelfUpdate(ctx context.Context, version string, out io.Writer, ui *term.Presentation) int {
+	if ctx.Err() != nil {
+		return 1
+	}
 	execPath, err := os.Executable()
 	if err != nil {
 		ui.Printf("Error: could not determine executable path: %s\n", term.FriendlyErr(err))
@@ -53,9 +56,6 @@ func RunSelfUpdate(version string, out io.Writer, ui *term.Presentation) int {
 	}
 
 	ui.Printf("%s Downloading update…\n", ui.Timestamp(term.Ts()))
-	ctx, cancel := context.WithTimeout(context.Background(), selfUpdateTimeout)
-	defer cancel()
-
 	installed, err := update.SelfUpdate(ctx, nil, update.DefaultAPIBase, update.DefaultRepo, version, execPath)
 	if err == nil {
 		fmt.Fprintf(out, "[%s] Updated to %s\n", term.Ts(), installed)

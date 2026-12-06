@@ -18,7 +18,7 @@ func TestPromptDestinationReadlineIO_UsesProvidedReader(t *testing.T) {
 	t.Parallel()
 	in := bufio.NewReader(strings.NewReader("~/Pictures/Ingest\n"))
 	var out bytes.Buffer
-	got, err := promptDestinationReadlineIO("~/Pictures/cardBot", in, &out)
+	got, err := promptDestinationReadlineIO(context.Background(), "~/Pictures/cardBot", in, &out)
 	if err != nil || got != "~/Pictures/Ingest" || !strings.Contains(out.String(), "Destination [~/Pictures/cardBot]:") {
 		t.Fatalf("destination=%q err=%v out=%q", got, err, out.String())
 	}
@@ -43,7 +43,7 @@ func TestPromptDestinationReadlineIO_WhitespaceSemantics(t *testing.T) {
 		{"entered default", "\n", def, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := promptDestinationReadlineIO(def, bufio.NewReader(strings.NewReader(tt.input)), io.Discard)
+			got, err := promptDestinationReadlineIO(context.Background(), def, bufio.NewReader(strings.NewReader(tt.input)), io.Discard)
 			if got != tt.want || errors.Is(err, io.EOF) != tt.wantEOF || (!tt.wantEOF && err != nil) {
 				t.Fatalf("destination=%q err=%v, want %q EOF=%v", got, err, tt.want, tt.wantEOF)
 			}
@@ -55,11 +55,11 @@ func TestSetupInput_SequentialAcrossDestinationAndPrompts(t *testing.T) {
 	t.Parallel()
 	in := bufio.NewReader(strings.NewReader("~/Pictures/Ingest\n2\n"))
 	var out bytes.Buffer
-	dest, err := promptDestinationReadlineIO("~/Pictures/cardBot", in, &out)
+	dest, err := promptDestinationReadlineIO(context.Background(), "~/Pictures/cardBot", in, &out)
 	if err != nil || dest != "~/Pictures/Ingest" {
 		t.Fatalf("destination=%q err=%v", dest, err)
 	}
-	prompter := app.NewSetupPrompter(in, &out)
+	prompter := app.NewSetupPrompter(context.Background(), in, &out)
 	if mode, err := prompter.PromptNamingMode(config.NamingOriginal); err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("mode=%q err=%v", mode, err)
 	}

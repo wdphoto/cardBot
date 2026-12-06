@@ -17,10 +17,17 @@ import (
 
 type faultTransport func(*http.Request) (*http.Response, error)
 
+type cancelOnClose struct {
+	io.Reader
+	cancel context.CancelFunc
+}
+
+func (r cancelOnClose) Close() error { r.cancel(); return nil }
+
 func (f faultTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestSelfUpdate_FailuresPreserveExecutable(t *testing.T) {
-	for _, mode := range []string{"checksum mismatch", "partial download", "malformed manifest"} {
+	for _, mode := range []string{"checksum mismatch", "partial download", "malformed manifest", "cancelled before publish"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
@@ -33,6 +40,8 @@ func TestSelfUpdate_FailuresPreserveExecutable(t *testing.T) {
 			}
 			readErr := errors.New("synthetic interrupted download")
 			const base = "https://update.invalid"
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			client := &http.Client{Transport: faultTransport(func(r *http.Request) (*http.Response, error) {
 				// Every HTTP request is synthetic; even redirects cannot reach a network.
 				var body io.Reader
@@ -53,6 +62,9 @@ func TestSelfUpdate_FailuresPreserveExecutable(t *testing.T) {
 					}
 					body = strings.NewReader(sums)
 				case base + "/binary":
+					if mode == "cancelled before publish" {
+						return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: cancelOnClose{strings.NewReader("new-binary"), cancel}}, nil
+					}
 					body = strings.NewReader("bad-binary")
 					if mode == "partial download" {
 						body = io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(readErr))
@@ -62,9 +74,12 @@ func TestSelfUpdate_FailuresPreserveExecutable(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body), Header: make(http.Header)}, nil
 			})}
-			installed, err := SelfUpdateForPlatform(context.Background(), client, base, "owner/repo", "0.0.10", executable, "darwin", "arm64")
+			installed, err := SelfUpdateForPlatform(ctx, client, base, "owner/repo", "0.0.10", executable, "darwin", "arm64")
 			if err == nil || installed != "" {
 				t.Fatalf("failed update reported success: %q, %v", installed, err)
+			}
+			if mode == "cancelled before publish" && !errors.Is(err, context.Canceled) {
+				t.Fatalf("lost cancellation: %v", err)
 			}
 			if mode == "partial download" && !errors.Is(err, readErr) {
 				t.Fatalf("lost download error: %v", err)

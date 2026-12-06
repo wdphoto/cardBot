@@ -83,9 +83,9 @@ cardbot --dry-run "/Volumes/Your Card"
 
 Copy commands become previews in this mode; `e` still ejects the card if requested. Quit with `Ctrl+C` to leave the card mounted.
 
-Quit cardBot:
+Quit cardBot with `Ctrl+C` (or EOF in an interactive terminal). On SIGINT/SIGTERM, cardBot cancels work, waits for owned copy/scan cleanup and exits with status 130/143. Completed files are retained; interrupted partials are cleaned up only by their owner. A blocked kernel or device read can delay shutdown.
 
-`Ctrl+C`
+`--timeout <duration>` sets an explicit operation deadline (for example `--timeout 20s`). The watcher has no default lifetime limit; daemon-management commands default to 30 seconds, self-update to 60 seconds, and the startup update lookup is capped at 5 seconds. OS helper calls have their own bounds.
 
 In a terminal, cardBot offers first-time setup if no config file is present. Cancelling the folder picker or reaching EOF during setup leaves settings unchanged. Pressing Enter on an offered default accepts it.
 

@@ -63,7 +63,6 @@ type App struct {
 	newAnalyzer  analyzerFactory
 	runCopy      copyRunner
 	writeDotfile dotfileWriter
-	checkLatest  updateChecker
 }
 
 // Config wires a foreground session. Cfg contains the effective user
@@ -82,7 +81,6 @@ type Config struct {
 	newAnalyzer  analyzerFactory
 	runCopy      copyRunner
 	writeDotfile dotfileWriter
-	checkLatest  updateChecker
 }
 
 // New creates a new App instance.
@@ -105,11 +103,6 @@ func New(c Config) *App {
 	if writeDotfile == nil {
 		writeDotfile = defaultDotfileWriter
 	}
-	checkLatest := c.checkLatest
-	if checkLatest == nil {
-		checkLatest = defaultUpdateChecker
-	}
-
 	return &App{
 		ctx:          context.Background(), // default; overridden by Run()
 		cardQueue:    make([]*detect.Card, 0),
@@ -128,7 +121,6 @@ func New(c Config) *App {
 		newAnalyzer:  newAnalyzer,
 		runCopy:      runCopy,
 		writeDotfile: writeDotfile,
-		checkLatest:  checkLatest,
 	}
 }
 
@@ -194,7 +186,11 @@ func (a *App) drainInput() {
 func (a *App) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	defer a.stopScanning()
 	a.ctx = ctx
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a.detector = a.newDetector()
 	if err := a.detector.Start(); err != nil {
 		return err
@@ -218,6 +214,9 @@ func (a *App) Run(ctx context.Context) error {
 	for {
 		select {
 		case event := <-a.detector.Events():
+			if ctx.Err() != nil {
+				continue
+			}
 			if event.Card != nil {
 				a.handleCardEvent(event.Card)
 			} else {

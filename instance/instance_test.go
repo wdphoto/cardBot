@@ -1,11 +1,23 @@
 package instance
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
 	"testing"
 )
+
+func TestCancelledProcessLookupIsNotNoMatch(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := HasOtherProcess(ctx, "fixture", 123); !errors.Is(err, context.Canceled) {
+		t.Fatalf("process lookup error=%v", err)
+	}
+	if _, err := HasOtherInteractiveProcess(ctx, "fixture", 123); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interactive lookup error=%v", err)
+	}
+}
 
 func TestHasOtherInteractiveProcess_NoMatches(t *testing.T) {
 	run := func(name string, args ...string) ([]byte, error) {

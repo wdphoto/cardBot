@@ -3,23 +3,26 @@
 package detect
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 )
 
 // Eject unmounts the volume at the given path.
 // Tries udisksctl first, then umount if the first command fails.
-func (d *Detector) Eject(path string) error {
-	cmd := exec.Command("udisksctl", "unmount", "--mount-point", path)
-	if err := cmd.Run(); err == nil {
+func (d *Detector) Eject(ctx context.Context, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, ejectTimeout)
+	defer cancel()
+	if err := runDeviceCommand(ctx, "udisksctl", "unmount", "--mount-point", path); err == nil {
 		return nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
-	// Fallback to umount (also accepts mount paths).
-	cmd = exec.Command("umount", path)
-	if err := cmd.Run(); err != nil {
+	// Fall back only if the operation still has time and has not been cancelled.
+	if err := runDeviceCommand(ctx, "umount", path); err != nil {
 		return fmt.Errorf("failed to unmount %s: %w", path, err)
 	}
 	return nil

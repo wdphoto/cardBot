@@ -2,33 +2,36 @@ package app
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/wdphoto/cardBot/config"
+	"github.com/wdphoto/cardBot/term"
 )
 
 // SetupPrompter reads setup answers from a shared buffered input stream.
 // Reusing one reader prevents buffered read-ahead from consuming subsequent answers.
 type SetupPrompter struct {
+	ctx    context.Context
 	reader *bufio.Reader
 	out    io.Writer
 }
 
 // NewSetupPrompter creates a setup prompter with shared input/output.
-func NewSetupPrompter(in io.Reader, out io.Writer) *SetupPrompter {
+func NewSetupPrompter(ctx context.Context, in io.Reader, out io.Writer) *SetupPrompter {
 	if in == nil {
 		in = strings.NewReader("")
 	}
 	if out == nil {
 		out = io.Discard
 	}
-	return &SetupPrompter{reader: bufio.NewReader(in), out: out}
+	return &SetupPrompter{ctx: ctx, reader: bufio.NewReader(in), out: out}
 }
 
 func (p *SetupPrompter) PromptNamingMode(defaultMode string) (string, error) {
-	return promptNamingModeReader(p.reader, p.out, defaultMode)
+	return promptNamingModeReader(p.ctx, p.reader, p.out, defaultMode)
 }
 
 // RunSetup executes first-time/--setup prompts and persists config.
@@ -36,6 +39,7 @@ func (p *SetupPrompter) PromptNamingMode(defaultMode string) (string, error) {
 // are preserved as-is. The caller in cmd/setup.go checks whether the saved
 // file can be replaced and syncs the login job only after a successful save.
 func RunSetup(
+	ctx context.Context,
 	cfg *config.Config,
 	cfgPath string,
 	promptDestinationFn func(string) (string, error),
@@ -45,12 +49,21 @@ func RunSetup(
 		return fmt.Errorf("config is required")
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dest, err := promptDestinationFn(cfg.Destination.Path)
 	if err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	naming, err := promptNamingFn(cfg.Naming.Mode)
 	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	// Gather both accepted answers before changing either saved or in-memory
@@ -67,7 +80,7 @@ func RunSetup(
 	return nil
 }
 
-func promptNamingModeReader(reader *bufio.Reader, out io.Writer, defaultMode string) (string, error) {
+func promptNamingModeReader(ctx context.Context, reader *bufio.Reader, out io.Writer, defaultMode string) (string, error) {
 	mode := config.NormalizeNamingMode(defaultMode)
 
 	for {
@@ -91,7 +104,7 @@ func promptNamingModeReader(reader *bufio.Reader, out io.Writer, defaultMode str
 		fmt.Fprintln(out)
 		fmt.Fprintf(out, "Choice [%s]: ", namingChoiceDefault(mode))
 
-		line, err := reader.ReadString('\n')
+		line, err := term.ReadLine(ctx, reader)
 		if err != nil {
 			fmt.Fprintln(out)
 			return "", fmt.Errorf("setup cancelled: %w", err)

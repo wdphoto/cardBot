@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -103,8 +104,8 @@ func daemonLaunchHint(err error) string {
 	return ""
 }
 
-func syncDaemonAutoStartFromConfig(cfg *config.Config, ui *term.Presentation) {
-	if runtime.GOOS != "darwin" {
+func syncDaemonAutoStartFromConfig(ctx context.Context, cfg *config.Config, ui *term.Presentation) {
+	if runtime.GOOS != "darwin" || ctx.Err() != nil {
 		return
 	}
 
@@ -120,7 +121,7 @@ func syncDaemonAutoStartFromConfig(cfg *config.Config, ui *term.Presentation) {
 			ui.Printf("Warning: could not determine executable path for launch agent install: %v\n", err)
 			return
 		}
-		if _, err := launch.Install(exe); err != nil {
+		if _, err := launch.Install(ctx, exe); err != nil {
 			ui.Printf("Warning: could not install launch agent: %v\n", err)
 			return
 		}
@@ -128,12 +129,12 @@ func syncDaemonAutoStartFromConfig(cfg *config.Config, ui *term.Presentation) {
 		return
 	}
 
-	if st, err := launch.CurrentStatus(); err == nil && !st.Installed && !st.Loaded {
+	if st, err := launch.CurrentStatus(ctx); err == nil && !st.Installed && !st.Loaded {
 		ui.Printf("%s Start-at-login already disabled\n", ui.Timestamp(term.Ts()))
 		return
 	}
 
-	if _, err := launch.Uninstall(); err != nil {
+	if _, err := launch.Uninstall(ctx); err != nil {
 		ui.Printf("Warning: could not uninstall launch agent: %v\n", err)
 		return
 	}

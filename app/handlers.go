@@ -189,7 +189,7 @@ func (a *App) displayCard(ctx context.Context, card *detect.Card, id uint64, sca
 	start := time.Now()
 	result, err := a.analyzeCard(ctx, card.Source, scanTS)
 	if err == nil {
-		if wait := minScanVisualDuration - time.Since(start); wait > 0 {
+		if wait := minScanVisualDuration - time.Since(start); a.ui.Animated() && wait > 0 {
 			select {
 			case <-ctx.Done():
 				return
@@ -275,7 +275,7 @@ func (a *App) resumeScanningIfIdle() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if shouldResumeScanning(a.currentCard == nil, len(a.cardQueue)) &&
-		a.copyID == 0 && a.phase != phaseShuttingDown {
+		a.copyID == 0 && a.phase != phaseShuttingDown && (a.ctx == nil || a.ctx.Err() == nil) {
 		a.startScanningLocked()
 	}
 }
@@ -325,10 +325,18 @@ func (a *App) handleRemoval(path string) {
 		}
 		a.mu.Unlock()
 		if !hasQueue {
-			go func() {
-				time.Sleep(removalDelay)
+			if !a.ui.Animated() {
 				a.resumeScanningIfIdle()
-			}()
+			} else {
+				ctx := a.ctx
+				go func() {
+					select {
+					case <-ctx.Done():
+					case <-time.After(removalDelay):
+						a.resumeScanningIfIdle()
+					}
+				}()
+			}
 		}
 		return
 	}
@@ -423,7 +431,7 @@ func (a *App) handleInput(input string) {
 func (a *App) ejectCard(card *detect.Card) {
 	a.ui.Printf("\nEjecting %s...\n", card.Name)
 	a.logf("Ejecting %s", card.Path)
-	if err := a.detector.Eject(card.Path); err != nil {
+	if err := a.detector.Eject(a.ctx, card.Path); err != nil {
 		a.ui.Printf("Error: %s\n", term.FriendlyErr(err))
 		a.logf("Eject error: %v", err)
 		a.printPrompt()
@@ -521,6 +529,9 @@ func (a *App) launchTargetPath(path string) {
 	a.stopScanning()
 
 	card := detect.CardFromPath(path)
+	if a.ctx.Err() != nil {
+		return
+	}
 	if card == nil {
 		card = &detect.Card{Path: path, Name: filepath.Base(path), Brand: "Unknown"}
 	}

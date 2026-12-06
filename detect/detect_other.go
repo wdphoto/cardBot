@@ -3,6 +3,7 @@
 package detect
 
 import (
+	"context"
 	"fmt"
 )
 
@@ -36,6 +37,6 @@ func (d *Detector) Events() <-chan Event {
 func (d *Detector) Remove(path string) {}
 
 // Eject is not supported on this platform.
-func (d *Detector) Eject(path string) error {
+func (d *Detector) Eject(_ context.Context, path string) error {
 	return fmt.Errorf("eject not supported on this platform")
 }

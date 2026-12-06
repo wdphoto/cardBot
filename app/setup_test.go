@@ -3,15 +3,33 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/wdphoto/cardBot/config"
 )
+
+func TestCancelledSetupDoesNotSaveAcceptedAnswers(t *testing.T) {
+	cfg := config.Defaults()
+	path := filepath.Join(t.TempDir(), "config.json")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	err := RunSetup(ctx, cfg, path,
+		func(string) (string, error) { return "/fixture/destination", nil },
+		func(string) (string, error) { cancel(); return config.NamingTimestamp, nil })
+	if !errors.Is(err, context.Canceled) || cfg.Destination.Path != config.Defaults().Destination.Path {
+		t.Fatalf("cancelled settings: cfg=%+v err=%v", cfg, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("cancelled setup saved config: %v", err)
+	}
+}
 
 func TestRunSetup_WritesNamingModeToConfig(t *testing.T) {
 	t.Parallel()
@@ -20,7 +38,7 @@ func TestRunSetup_WritesNamingModeToConfig(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 
 	err := RunSetup(
-		cfg,
+		context.Background(), cfg,
 		cfgPath,
 		func(string) (string, error) { return "~/Pictures/Jobs", nil },
 		func(string) (string, error) { return config.NamingTimestamp, nil },
@@ -54,7 +72,7 @@ func TestRunSetup_NormalizesInvalidNamingMode(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 
 	err := RunSetup(
-		cfg,
+		context.Background(), cfg,
 		cfgPath,
 		func(string) (string, error) { return "~/Pictures/Jobs", nil },
 		func(string) (string, error) { return "banana", nil },
@@ -82,7 +100,7 @@ func TestRunSetup_PreservesDaemonPreferences(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 
 	err := RunSetup(
-		cfg,
+		context.Background(), cfg,
 		cfgPath,
 		func(string) (string, error) { return "~/Pictures/Jobs", nil },
 		func(string) (string, error) { return config.NamingTimestamp, nil },
@@ -143,7 +161,7 @@ func TestPromptNamingMode_DefaultOriginal(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("\n"))
 	var out bytes.Buffer
 
-	mode, err := promptNamingModeReader(in, &out, config.NamingOriginal)
+	mode, err := promptNamingModeReader(context.Background(), in, &out, config.NamingOriginal)
 	if err != nil || mode != config.NamingOriginal {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingOriginal)
 	}
@@ -157,7 +175,7 @@ func TestPromptNamingMode_DefaultTimestamp(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("\n"))
 	var out bytes.Buffer
 
-	mode, err := promptNamingModeReader(in, &out, config.NamingTimestamp)
+	mode, err := promptNamingModeReader(context.Background(), in, &out, config.NamingTimestamp)
 	if err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingTimestamp)
 	}
@@ -171,7 +189,7 @@ func TestPromptNamingMode_InvalidThenValid(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader("x\n2\n"))
 	var out bytes.Buffer
 
-	mode, err := promptNamingModeReader(in, &out, config.NamingOriginal)
+	mode, err := promptNamingModeReader(context.Background(), in, &out, config.NamingOriginal)
 	if err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("mode = %q, want %q", mode, config.NamingTimestamp)
 	}
@@ -185,7 +203,7 @@ func TestPromptNamingMode_EOF(t *testing.T) {
 	in := bufio.NewReader(strings.NewReader(""))
 	var out bytes.Buffer
 
-	mode, err := promptNamingModeReader(in, &out, config.NamingTimestamp)
+	mode, err := promptNamingModeReader(context.Background(), in, &out, config.NamingTimestamp)
 	if !errors.Is(err, io.EOF) || mode != "" {
 		t.Fatalf("EOF returned mode=%q err=%v", mode, err)
 	}
@@ -196,7 +214,7 @@ func TestSetupPrompter_SequentialPrompts(t *testing.T) {
 
 	in := strings.NewReader("2\n")
 	var out bytes.Buffer
-	p := NewSetupPrompter(in, &out)
+	p := NewSetupPrompter(context.Background(), in, &out)
 
 	if mode, err := p.PromptNamingMode(config.NamingOriginal); err != nil || mode != config.NamingTimestamp {
 		t.Fatalf("PromptNamingMode = %q, want %q", mode, config.NamingTimestamp)

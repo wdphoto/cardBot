@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +19,10 @@ import (
 // runDaemonCommand starts the background daemon that watches for card
 // insertions and launches a terminal window with cardbot targeting the
 // detected card.
-func runDaemonCommand(cfg *config.Config, logger *cblog.Logger, ui *term.Presentation) int {
+func runDaemonCommand(ctx context.Context, cfg *config.Config, logger *cblog.Logger, ui *term.Presentation) int {
+	if ctx.Err() != nil {
+		return 1
+	}
 	if cfg == nil {
 		cfg = config.Defaults()
 	}
@@ -60,12 +64,15 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger, ui *term.Present
 	d := daemon.New(daemon.Config{
 		Output: ui,
 		OnCardInserted: func(path string) {
+			if ctx.Err() != nil {
+				return
+			}
 			debugf("card insert callback: mount=%q", path)
 
 			// Avoid opening a second terminal when another cardbot is visible.
 			// This process-list check is advisory (even a lookup error only
 			// warns); the lock in daemon.Run protects the watcher itself.
-			hasOther, checkErr := instance.HasOtherProcess(processName, os.Getpid())
+			hasOther, checkErr := instance.HasOtherProcess(ctx, processName, os.Getpid())
 			if checkErr != nil {
 				ui.Printf("%s Warning: single-instance check failed (%v)\n", ui.Timestamp(term.Ts()), checkErr)
 				logf("Single-instance check failed: %v", checkErr)
@@ -76,8 +83,11 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger, ui *term.Present
 				return
 			}
 
+			if ctx.Err() != nil {
+				return
+			}
 			debugf("launch attempt: terminal=%q mount=%q", appName, path)
-			err := launch.Open(launch.Options{
+			err := launch.Open(ctx, launch.Options{
 				TerminalApp:      appName,
 				WorkingDirectory: workingDir,
 				LaunchArgs:       cfg.Daemon.LaunchArgs,
@@ -100,21 +110,21 @@ func runDaemonCommand(cfg *config.Config, logger *cblog.Logger, ui *term.Present
 		},
 	})
 
-	if err := d.Run(); err != nil {
+	if err := d.Run(ctx); err != nil {
 		ui.Printf("Error: %v\n", err)
 		return 1
 	}
 	return 0
 }
 
-func runInstallDaemonCommand(out, errOut io.Writer) int {
+func runInstallDaemonCommand(ctx context.Context, out, errOut io.Writer) int {
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: could not determine executable path: %v\n", err)
 		return 1
 	}
 
-	plist, err := installDaemonWith(exe, launch.Install)
+	plist, err := installDaemonWith(ctx, exe, func(binary string) (string, error) { return launch.Install(ctx, binary) })
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: %v\n", err)
 		return 1
@@ -125,7 +135,10 @@ func runInstallDaemonCommand(out, errOut io.Writer) int {
 	return 0
 }
 
-func installDaemonWith(exe string, install func(string) (string, error)) (string, error) {
+func installDaemonWith(ctx context.Context, exe string, install func(string) (string, error)) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	path, err := config.Path()
 	if err != nil {
 		return "", err
@@ -137,9 +150,15 @@ func installDaemonWith(exe string, install func(string) (string, error)) (string
 	if err := validateDaemonConfig(path, status); err != nil {
 		return "", err
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	plist, err := install(exe)
 	if err != nil {
 		return "", err
+	}
+	if err := ctx.Err(); err != nil {
+		return plist, fmt.Errorf("LaunchAgent installed at %s but login preferences were not saved: %w", plist, err)
 	}
 	// Read the settings again rather than overwriting a config that may have
 	// changed during login installation.
@@ -153,13 +172,17 @@ func installDaemonWith(exe string, install func(string) (string, error)) (string
 	return plist, nil
 }
 
-func runUninstallDaemonCommand(out, errOut io.Writer) int {
-	plist, err := launch.Uninstall()
+func runUninstallDaemonCommand(ctx context.Context, out, errOut io.Writer) int {
+	plist, err := launch.Uninstall(ctx)
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: %v\n", err)
 		return 1
 	}
 
+	if err := ctx.Err(); err != nil {
+		fmt.Fprintf(errOut, "Error: LaunchAgent removed but login preferences were not saved: %v\n", err)
+		return 1
+	}
 	if err := updateSavedDaemonPrefs(func(cfg *config.Config) {
 		cfg.Daemon.StartAtLogin = false
 	}); err != nil && !errors.Is(err, errNoDaemonPrefs) {

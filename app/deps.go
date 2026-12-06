@@ -19,7 +19,7 @@ type cardDetector interface {
 	Start() error
 	Stop()
 	Events() <-chan detect.Event
-	Eject(path string) error
+	Eject(ctx context.Context, path string) error
 	Remove(path string)
 }
 
@@ -41,5 +41,4 @@ var (
 	defaultAnalyzerFactory analyzerFactory = func(source *fsutil.Source) cardAnalyzer { return analyze.NewForSource(source) }
 	defaultCopyRunner      copyRunner      = cardcopy.Run
 	defaultDotfileWriter   dotfileWriter   = dotfile.Write
-	defaultUpdateChecker   updateChecker   = update.CheckLatest
 )

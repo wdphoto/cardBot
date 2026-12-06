@@ -3,6 +3,7 @@ package cmd
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -44,7 +45,7 @@ func TestSetupRequiresKnownLoadAndSuccessfulSave(t *testing.T) {
 			var out bytes.Buffer
 			prompted, synced := false, false
 			prompt := func(s string) (string, error) { prompted = true; return s, nil }
-			err := persistSetup(config.Defaults(), path, status, prompt, prompt, func(*config.Config) { synced = true }, &out)
+			err := persistSetup(context.Background(), config.Defaults(), path, status, prompt, prompt, func(*config.Config) { synced = true }, &out)
 			if (err == nil) != tc.wantSave || prompted != tc.wantPrompt || synced != tc.wantSave ||
 				strings.Contains(out.String(), "Setup saved.") != tc.wantSave {
 				t.Fatalf("prompted=%v synced=%v out=%q err=%v", prompted, synced, out.String(), err)
@@ -63,8 +64,8 @@ func TestSetupEOFDoesNotSaveOrSync(t *testing.T) {
 	var out bytes.Buffer
 	synced := false
 	in := bufio.NewReader(strings.NewReader(""))
-	prompt := func(s string) (string, error) { return promptDestinationReadlineIO(s, in, &out) }
-	if err := persistSetup(config.Defaults(), path, config.LoadMissing, prompt, prompt, func(*config.Config) { synced = true }, &out); err == nil {
+	prompt := func(s string) (string, error) { return promptDestinationReadlineIO(context.Background(), s, in, &out) }
+	if err := persistSetup(context.Background(), config.Defaults(), path, config.LoadMissing, prompt, prompt, func(*config.Config) { synced = true }, &out); err == nil {
 		t.Fatal("EOF was treated as consent to save")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) || synced || strings.Contains(out.String(), "Setup saved.") {
@@ -85,7 +86,7 @@ func TestCancelledNamingLeavesExistingSettingsUntouched(t *testing.T) {
 	oldDestination := cfg.Destination.Path
 	var out bytes.Buffer
 	synced := false
-	if err := persistSetup(cfg, path, config.LoadValid,
+	if err := persistSetup(context.Background(), cfg, path, config.LoadValid,
 		func(string) (string, error) { return "/different/destination", nil },
 		func(string) (string, error) { return "", io.EOF },
 		func(*config.Config) { synced = true }, &out); err == nil {

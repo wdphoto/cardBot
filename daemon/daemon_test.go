@@ -1,12 +1,12 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -50,25 +50,19 @@ func newTestDaemon(t *testing.T, cfg Config) *Daemon {
 
 // startTestDaemon provides bounded startup/shutdown and cleanup on assertion
 // failure. Closing done synchronizes access to runErr and callback results.
-func startTestDaemon(t *testing.T, d *Daemon, fd *fakeDetector) func(os.Signal) {
+func startTestDaemon(t *testing.T, d *Daemon, fd *fakeDetector) func() {
 	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	var runErr error
-	go func() { defer close(done); runErr = d.Run() }()
-	stop := func(sig os.Signal) {
+	go func() { defer close(done); runErr = d.Run(ctx) }()
+	stop := func() {
 		t.Helper()
+		cancel()
 		select {
 		case <-done:
-		default:
-			select {
-			case d.sigChan <- sig:
-			default:
-			}
-			select {
-			case <-done:
-			case <-time.After(3 * time.Second):
-				t.Fatal("daemon did not shut down")
-			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("daemon did not shut down")
 		}
 		if runErr != nil {
 			t.Fatalf("Run(): %v", runErr)
@@ -77,7 +71,7 @@ func startTestDaemon(t *testing.T, d *Daemon, fd *fakeDetector) func(os.Signal) 
 			t.Error("detector Stop was not called")
 		}
 	}
-	t.Cleanup(func() { stop(os.Interrupt) })
+	t.Cleanup(stop)
 	select {
 	case <-fd.started:
 	case <-done:
@@ -106,15 +100,22 @@ func sendRemoval(t *testing.T, fd *fakeDetector, path string) {
 	}
 }
 
-func TestDaemon_StartsDetectorAndWaitsForSignal(t *testing.T) {
-	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
-		t.Run(sig.String(), func(t *testing.T) {
-			t.Parallel()
-			fd := newFakeDetector()
-			d := newTestDaemon(t, Config{newDetector: func() detector { return fd }})
-			stop := startTestDaemon(t, d, fd)
-			stop(sig)
-		})
+func TestDaemon_StopsOnCancellation(t *testing.T) {
+	t.Parallel()
+	fd := newFakeDetector()
+	d := newTestDaemon(t, Config{newDetector: func() detector { return fd }})
+	startTestDaemon(t, d, fd)()
+}
+
+func TestDaemon_PreCancelledDoesNotStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d := newTestDaemon(t, Config{newDetector: func() detector { t.Fatal("cancelled daemon started detection"); return nil }})
+	if err := d.Run(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Run: %v", err)
+	}
+	if _, err := os.Stat(d.pidPath); !os.IsNotExist(err) {
+		t.Fatalf("cancelled daemon created PID: %v", err)
 	}
 }
 
@@ -132,20 +133,20 @@ func TestDaemon_RejectsConcurrentInstance(t *testing.T) {
 	}
 
 	cfg.newDetector = func() detector { t.Fatal("contender must not create a detector"); return nil }
-	if err := newTestDaemon(t, cfg).Run(); !errors.Is(err, ErrAlreadyRunning) {
+	if err := newTestDaemon(t, cfg).Run(context.Background()); !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatalf("contender error = %v, want ErrAlreadyRunning", err)
 	}
 	after, err := os.ReadFile(pidPath)
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("contender changed owner's PID file: %q, %v", after, err)
 	}
-	stop(os.Interrupt)
+	stop()
 
 	// A subsequent daemon can acquire the same lifetime lock after shutdown.
 	fd2 := newFakeDetector()
 	cfg.newDetector = func() detector { return fd2 }
 	stop2 := startTestDaemon(t, newTestDaemon(t, cfg), fd2)
-	stop2(syscall.SIGTERM)
+	stop2()
 }
 
 func TestDaemon_CallsOnCardInserted_WhenCardDetected(t *testing.T) {
@@ -160,7 +161,7 @@ func TestDaemon_CallsOnCardInserted_WhenCardDetected(t *testing.T) {
 	// Exact mount whitespace must survive the daemon callback too.
 	want := filepath.Join(t.TempDir(), "CARD  ")
 	sendCard(t, fd, want)
-	stop(os.Interrupt)
+	stop()
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("callbacks = %q, want [%q]", paths, want)
 	}
@@ -178,7 +179,7 @@ func TestDaemon_TracksCards_NoDuplicateCallbacks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "CARD")
 	sendCard(t, fd, path)
 	sendCard(t, fd, path)
-	stop(os.Interrupt)
+	stop()
 	if calls != 1 {
 		t.Fatalf("callbacks = %d, want 1", calls)
 	}
@@ -205,7 +206,7 @@ func TestDaemon_CardRemoval_AllowsReinsertCallback(t *testing.T) {
 	sendRemoval(t, fd, path)
 	clock.Store(10) // Beyond the cooldown, without wall-clock sleeps.
 	sendCard(t, fd, path)
-	stop(os.Interrupt)
+	stop()
 	if len(callbacks) != 1 {
 		t.Fatal("reinsert callback missing")
 	}
@@ -224,7 +225,7 @@ func TestDaemon_MultipleCards_EachGetsCallback(t *testing.T) {
 	a, b := filepath.Join(base, "A"), filepath.Join(base, "B")
 	sendCard(t, fd, a)
 	sendCard(t, fd, b)
-	stop(os.Interrupt)
+	stop()
 	if len(paths) != 2 || paths[0] != a || paths[1] != b {
 		t.Fatalf("callbacks = %q", paths)
 	}
@@ -265,7 +266,7 @@ func TestDaemon_PIDFile_WrittenAndRemoved(t *testing.T) {
 	if string(data) != strconv.Itoa(os.Getpid()) {
 		t.Fatalf("PID contents = %q", data)
 	}
-	stop(syscall.SIGTERM)
+	stop()
 	if _, err := os.Stat(d.pidPath); !os.IsNotExist(err) {
 		t.Fatalf("PID file remains after shutdown: %v", err)
 	}
@@ -276,7 +277,7 @@ func TestDaemon_DetectorStartError_ReturnsError(t *testing.T) {
 	fd := newFakeDetector()
 	fd.startErr = os.ErrPermission
 	d := newTestDaemon(t, Config{newDetector: func() detector { return fd }})
-	if err := d.Run(); !errors.Is(err, os.ErrPermission) {
+	if err := d.Run(context.Background()); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("Run error = %v", err)
 	}
 	if _, err := os.Stat(d.pidPath); !os.IsNotExist(err) {
@@ -304,7 +305,7 @@ func TestDaemon_RequiresSingletonStatePath(t *testing.T) {
 				pidPathFn:   func() (string, error) { return "", tc.err },
 				newDetector: func() detector { t.Fatal("must not start without singleton state"); return nil },
 			})
-			err := d.Run()
+			err := d.Run(context.Background())
 			if err == nil {
 				t.Fatal("expected PID path error")
 			}
@@ -325,7 +326,7 @@ func TestDaemon_UnavailableStateDirectoryFailsBeforeDetection(t *testing.T) {
 		pidPathFn:   func() (string, error) { return filepath.Join(blocker, "cardbot.pid"), nil },
 		newDetector: func() detector { t.Fatal("must not detect without singleton lock"); return nil },
 	})
-	if err := d.Run(); err == nil {
+	if err := d.Run(context.Background()); err == nil {
 		t.Fatal("expected state directory error")
 	}
 }
@@ -343,7 +344,7 @@ func TestDaemon_PIDFile_UnavailablePath_NoError(t *testing.T) {
 		pidPathFn:   func() (string, error) { return filepath.Join(blocker, "cardbot.pid"), nil },
 	})
 	stop := startTestDaemon(t, d, fd)
-	stop(os.Interrupt)
+	stop()
 }
 
 func TestNew_ProductionEnforcesSingleton(t *testing.T) {
