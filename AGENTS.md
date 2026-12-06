@@ -1,90 +1,99 @@
 # AGENTS.md
 
-Scope: the entire `cardBot` repository.
+Scope: the entire cardBot repository. Follow more specific guidance in a subdirectory when working there.
 
-## Project identity
+## Project
 
-- Canonical local home: `/Users/illwill/Code/cardBot`.
-- Old sandbox copy: `/Users/illwill/Code/sandbox/pi/silk`. Do not touch or delete it unless the user explicitly confirms.
-- Canonical GitHub repo: `https://github.com/wdphoto/cardBot.git`.
-- Canonical Go module path: `github.com/wdphoto/cardBot`.
-  - The camel-case `cardBot` is intentional and must match `go.mod`, imports, docs, install scripts, and update code.
-  - Do not revert to `github.com/illwill/cardbot` or lowercase the module path.
-- The remote should be named `origin` for this repo. Use `upstream` only for a true fork workflow.
+cardBot is a Go CLI for camera memory-card ingest: detection, analysis, selective copying, naming, ingest history and daemon/login workflows. macOS is primary, Linux is best effort, and Windows is not a supported runtime platform.
 
-## Branch and git hygiene
+- Canonical repo: [wdphoto/cardBot](https://github.com/wdphoto/cardBot), with remote `origin`.
+- Go module: `github.com/wdphoto/cardBot`. The camel-case spelling is intentional; keep imports, docs, installers and the updater aligned.
+- The executable is `cardbot`. Start with the [README's codebase walkthrough](README.md#cardbots-codebase), `cmd/` for CLI routing, `app/` for the interactive session, and `analyze/` and `cardcopy/` for ingest logic. Platform helpers and state have their own packages.
 
-- Current working branch for active work is `scratch` unless the user asks otherwise.
-- `main` is the default/release branch on GitHub.
-- `scratch` is the active work branch; `main` is the release/default branch.
-- Use short-lived fix/feature branches only when useful, then merge/fast-forward their commits back into the intended branch and delete the temporary branch.
-- Before edits, check `git status --short --branch`. After edits, leave the tree clean unless the user asked for uncommitted work.
-- Do not force-push, rewrite shared history, delete branches, delete tags, cut releases, or remove the old sandbox folder without explicit confirmation.
+## Workflow
 
-## Product overview
+The maintainer and Alpha agree on the task, scope and what counts as done before implementation. Raise risks to user data, release correctness or unnecessary complexity before proceeding. For branches, Tank tickets, testing and releases, follow the [development workflow](docs/development-workflow.md).
 
-`cardBot` is a Go CLI app for camera memory-card ingest. It detects cards, analyzes contents, copies subsets of media, renames files, tracks copy state, and supports daemon/login workflows. macOS is the primary platform; Linux is best-effort; Windows is future/placeholder.
+### Agents
 
-The built command is `cardbot`.
+#### Alpha
 
-## Repo map
+**Sol on Max** (preferred)
 
-- `main.go`: small process entry point with version metadata.
-- `cmd/`: Cobra/Viper CLI entry points and top-level commands.
-- `app/`: interactive app state, display, command handling, setup, update flow.
-- `analyze/`: card content analysis and metadata summaries.
-- `cardcopy/`: copy operations, filters, naming, progress/throughput, disk-space checks.
-- `config/`: persisted configuration.
-- `daemon/`, `launch/`, `instance/`: daemon mode, LaunchAgent integration, single-instance guard.
-- `detect/`: card detection and hardware details by platform.
-- `pick/`: folder picking helpers.
-- `term/`: terminal formatting and ANSI helpers.
-- `update/`: self-update/release lookup behavior. Default repo should remain `wdphoto/cardBot`.
-- `cblog/`, `dotfile/`, `fsutil/`: support packages.
-- `scripts/`: install, uninstall, and QA scripts.
-- `.github/workflows/`: CI/release automation.
+Alpha runs point. For small tasks, keep planning, code and tests in Alpha's session. When a meaningful code diff is ready, Alpha hands it to Review, checks the findings and reports back to the maintainer.
 
-## Build and test commands
+Alpha maintains Tank and writes the project documentation while the work is in context. Record decisions and why, the checks that ran, their results, and what remains unverified.
 
-- `make test` — runs `go test ./... -count=1 -race`.
-- `go test ./...` — faster local package test pass.
-- `go build ./...` — compile all packages.
-- `make build` — builds the `cardbot` binary with version ldflags.
-- `make clean` — removes generated `cardbot` and coverage output.
-- `bash -n scripts/*.sh` — quick syntax check after shell-script edits.
+#### Review
 
-For code changes, run at least:
+**Ergo on xhigh** (preferred)
 
-```bash
+Start a fresh session for every independent code review. Give Review the goal, agreed requirements, relevant project guidance, baseline, diff and test results, not Alpha's chat history. Review reports concrete bugs or missing tests with file and line references, or says it found none. It does not edit the patch. Alpha evaluates and resolves the findings.
+
+#### Sidecar
+
+**Luna on Max** (preferred)
+
+Bring in Sidecar for a question or change that can stand on its own. Give it a clear scope and a separate worktree if it edits code. Sidecar returns findings or a patch with test results; Alpha handles integration.
+
+These assignments are preferences, not requirements for a particular agent harness. If independent review or delegation is unavailable, say so; do not claim it happened. Keep the process proportionate to the work.
+
+## Git workflow
+
+- `live/v008_namehere` is an example active milestone branch (target version `0.0.8`). **live is the hot mic:** day-to-day development happens here.
+- `stage` is the integration, final QA and release-preparation branch.
+- `main` is the accepted production/default and release branch.
+
+**Start:** Check `git status -sb`, `git worktree list` and the relevant ticket. Work from the agreed active live branch, or on stage for approved integration/maintenance. Do not touch other checkouts or sandbox copies.
+
+**Split:** Use `feat/<ticket>-<subject>` or `fix/<ticket>-<subject>` from the live milestone when useful. Give each editing agent its own worktree.
+
+**Integrate:** Keep commits focused and include the ticket ID where applicable. Alpha checks the diff, Review's findings and tests before integrating topics into live and accepted milestones into stage.
+
+**Accept and release:** Complete integration and release checks on stage, then open a PR to main. Merge only after explicit maintainer approval. Publication (tag/push) needs separate release approval. Synchronize stage with accepted main before the next milestone.
+
+Never bypass the production PR, force-push or rewrite shared history. Do not delete branches, tags or worktrees without explicit confirmation. Keep approved changes committed and the tree clean unless the maintainer requests otherwise; preserve unrelated edits.
+
+## Code
+
+Write idiomatic, concise code for the next human reader. Use clear names and comments that explain why a non-obvious choice matters. Prefer small, focused changes over abstractions or unrelated cleanup.
+
+### Go and CLI
+
+Use `gofmt`, explicit error handling with operation context, typed settings, and appropriate context propagation. Keep platform-specific behavior behind existing OS files/build constraints. See [go-skills](https://github.com/spf13/go-skills) for Go and Cobra/Viper conventions.
+
+Use [CLI Style](https://cli.style/) for new CLI work, particularly safe previews, terminal detection, stdout/stderr, machine results and actionable errors. Preserve the interactive workflow, existing command compatibility and safety invariants; change user-facing text intentionally and update golden tests when needed.
+
+### Tools
+
+Prefer Homebrew for standalone macOS developer tools; check availability before adding them. Prefer Python's standard library for scripts, or a project-local virtual environment if a third-party package is necessary. Avoid unnecessary dependencies and do not vendor without approval.
+
+## Testing
+
+**TDD first.** Before changing behavior, write a test for the outcome we want. For a bug fix, reproduce it in the test and see it fail for the expected reason. Make the smallest change that passes, then refactor while keeping it green.
+
+Use fast unit tests for rules and integration/contract tests for boundaries. Cover normal inputs, edge cases and failures; table-driven tests and small synthetic fixtures work well. Run focused tests during the TDD loop and broader suites at integration.
+
+For Go code changes, run at least:
+
+```sh
 go test ./...
 go build ./...
 ```
 
-Prefer `make test` before committing meaningful Go changes.
+Prefer `CARDBOT_TEST_LIVE_DETECTOR=0 make test` (full race suite) before committing meaningful Go changes. `make build` stamps the dev binary; `go vet ./...` and shell syntax/CI checks are described in the [development workflow](docs/development-workflow.md).
 
-## Coding rules
+Test with temporary cards, destinations, configuration and fake system services. Leave live detector opt-ins disabled locally. Do not run hardware smoke tests, real media transfers, eject, live picker/login changes, installer/uninstaller or self-update as routine QA. Each requires explicit approval for its actual side effects. If a check cannot run, say why and what is needed next.
 
-- Prefer idiomatic, boring Go over clever abstractions.
-- Run `gofmt` on Go files you edit.
-- Keep imports using the exact module prefix `github.com/wdphoto/cardBot`.
-- Keep platform-specific behavior behind the existing OS-specific files/build constraints.
-- Preserve CLI/user-facing text intentionally; update golden tests when text output changes.
-- Avoid committing generated binaries, local configs, logs, caches, profiles, or secrets.
-- Do not vendor dependencies unless the user explicitly asks.
-- Keep install/update docs and scripts aligned with the canonical GitHub repo.
-- Keep the Tank backlog (`notebook/TODO.md` in the local `.tank/` core) updated when adding, closing, or intentionally deferring review findings. If the maintained core isn't available, report the follow-up rather than creating a second backlog.
+## Safety and local files
 
-## Security and local files
+- Never delete or format source media, overwrite an existing ingest destination, or weaken source identity, verification, atomic publication or cancellation safeguards. The on-card receipt records an ingest, not proof that all current files are backed up.
+- Keep release guards, stable tag policy and existing historical tags intact. Release publication requires explicit approval; simulated tests are not hardware sign-off.
+- Never commit credentials, private keys, `.env*`, local settings, logs, caches or generated binaries. The root `cardbot` binary, `.tank/`, `.pi/`, `.agents/`, legacy local agent material and local drafts are ignored; do not force-add them.
+- Work only in the agreed canonical checkout or assigned worktree. Do not edit or remove another checkout, including the old sandbox, without explicit approval. Avoid leaking local paths or private data in public changes.
 
-- Never commit tokens, credentials, private keys, `.env*`, local config, logs, or generated binaries.
-- The root `cardbot` binary is generated and ignored.
-- `.tank/` is maintainer-local knowledge, not a published docs directory. Do not force-add it to Git. `.pi/`, legacy `agent/` material, `.DS_Store`, and local logo/binary drafts are intentionally ignored.
-- If a task touches install/update/release behavior, check for accidental disclosure of local paths, usernames, tokens, or private repo names.
+## Project knowledge
 
-## Agent behavior
+Alpha reads the local Tank root navigation (`.tank/_index.md`) when available. Keep the technical backlog (`.tank/notebook/TODO.md`), relevant tickets and durable decisions current; use checked saves and honor editing modes. Draft tickets or historical notes are not authorization to implement them.
 
-- Be conservative with destructive actions and ask first.
-- Prefer small, focused diffs.
-- Push back on requests that risk data loss, release confusion, security exposure, needless complexity, or non-idiomatic Go.
-- Show file paths clearly.
-- If tests cannot be run, say exactly why and what command should be run next.
+Tank is maintainer-local, not published documentation. Review and Sidecar receive scoped handoffs rather than changing real tickets independently. If the core is unavailable, report the follow-up instead of creating a second backlog.

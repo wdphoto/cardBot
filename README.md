@@ -131,6 +131,8 @@ cardbot --setup
 | **0.1.0** | Next minor milestone | In development |
 | **Later** | Copyright check and injection | Planned |
 
+For contributing and release procedures, see the [development workflow](docs/development-workflow.md). Active milestones use `live/` branches, `stage` integrates completed work, and `main` is the accepted production branch.
+
 The maintainer's technical backlog is in Tank at `.tank/notebook/TODO.md`, with supporting audits under `.tank/knowledge-base/reviews/`.
 
 Timestamp naming is deterministic across selective copies of the same card. The sequence suffix uses a minimum of four digits (`0001` … `9999`, `10000` …) and grows without rollover, so cards with 10,000+ assets work in all and selective modes. Existing four-digit mappings are preserved; padding does not change based on the card's total file count. cardBot never replaces an existing destination during ingest. Default `verify_mode=size` skips same-size files without proving content identity; use `advanced.verify_mode=full` for byte-level comparison. Full verification checks the temporary copy before publishing its final filename.

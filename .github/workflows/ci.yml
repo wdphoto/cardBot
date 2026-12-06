@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, scratch]
+    branches: [main, stage, 'live/**']
   pull_request:
-    branches: [main, scratch]
+    branches: [main, stage, 'live/**']
 
 permissions:
   contents: read
