@@ -18,7 +18,15 @@ import (
 func newCommandGroup(name, short string) *cobra.Command {
 	// Cobra otherwise shows help before validating an unknown verb on a
 	// non-runnable group. Only a bare group invocation is successful help.
-	return &cobra.Command{Use: name, Short: short, Args: noArgs(name), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	return &cobra.Command{Use: name, Short: short, Args: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		if suggestions := cmd.SuggestionsFor(args[0]); len(suggestions) > 0 {
+			return invocationError(cmd, fmt.Errorf("unknown command %q; did you mean %q?", args[0], suggestions[0]))
+		}
+		return invocationError(cmd, fmt.Errorf("unknown command %q under %s", args[0], cmd.CommandPath()))
+	}, RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
 }
 
 func addIngestFlags(flags *pflag.FlagSet) {
@@ -156,7 +164,7 @@ func effectiveSettings(cmd *cobra.Command, requireUsable bool) (settingsReport, 
 
 func newConfigCommand(runtime rootRuntime) *cobra.Command {
 	group := newCommandGroup("config", "Inspect or explicitly save settings")
-	group.AddCommand(newConfigShowCommand(), newConfigSetupCommand(runtime))
+	group.AddCommand(newConfigShowCommand(), newConfigSetupCommand(runtime), newConfigPathsCommand())
 	return group
 }
 

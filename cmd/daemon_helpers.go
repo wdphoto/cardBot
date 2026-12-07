@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -102,34 +103,20 @@ func daemonLaunchHint(err error) string {
 
 var errNoDaemonPrefs = errors.New("no saved daemon preferences")
 
-func updateSavedDaemonPrefs(mutator func(cfg *config.Config)) error {
-	if mutator == nil {
-		return nil
-	}
-
+func updateSavedDaemonPrefs(ctx context.Context, patch config.DaemonPatch) error {
 	cfgPath, err := config.Path()
 	if err != nil {
 		return fmt.Errorf("locating daemon preferences: %w", err)
 	}
-
-	cfg, _, status, err := config.LoadWithStatus(cfgPath)
+	observation, err := config.Observe(cfgPath)
 	if err != nil {
 		return fmt.Errorf("reading daemon preferences: %w", err)
 	}
-	if status == config.LoadMissing {
+	if observation.Status == config.LoadMissing {
 		return errNoDaemonPrefs
 	}
-	if err := validateDaemonConfig(cfgPath, status); err != nil {
+	if err := validateDaemonConfig(cfgPath, observation.Status); err != nil {
 		return err
 	}
-
-	mutator(cfg)
-	if !cfg.Daemon.Enabled {
-		cfg.Daemon.StartAtLogin = false
-	}
-	if strings.TrimSpace(cfg.Daemon.TerminalApp) == "" {
-		cfg.Daemon.TerminalApp = "Terminal"
-	}
-
-	return config.Save(cfg, cfgPath)
+	return observation.SaveDaemon(ctx, patch)
 }

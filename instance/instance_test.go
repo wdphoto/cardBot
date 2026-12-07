@@ -8,6 +8,14 @@ import (
 	"testing"
 )
 
+// Tests use only fixture runners and no live procfs lookups.
+func hasOtherInteractiveProcessWithRunner(name string, self int, run pgrepRunner) (bool, error) {
+	return hasOtherInteractiveProcessWithResolver(name, self, run, nil)
+}
+func watcherMatchesWithRunner(pid int, name string, run pgrepRunner) (bool, error) {
+	return watcherMatchesWithResolver(pid, name, run, nil)
+}
+
 func TestCancelledProcessLookupIsNotNoMatch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

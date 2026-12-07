@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -8,6 +9,13 @@ import (
 	"strings"
 	"testing"
 )
+
+func installWith(binary, home string, uid int, run outputCommandRunner) (string, error) {
+	return installWithContext(context.Background(), binary, home, uid, run)
+}
+func uninstallWith(home string, uid int, run outputCommandRunner) (string, error) {
+	return uninstallWithContext(context.Background(), home, uid, run)
+}
 
 type call struct {
 	name string

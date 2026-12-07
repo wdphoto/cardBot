@@ -11,6 +11,10 @@
 - Add `config show` with effective setting sources and standalone `config setup` with explicit save consent; preserve unrelated saved JSON. Validate one-run naming/verification choices and report normalized values accurately.
 - Add read-only `card list` and `card inspect` for a single observation, including media statistics and historical receipt status, without launching a watcher or querying hardware helpers.
 - Add `card copy --preview` using the actual read-only plan: full destination paths, selection dates, copy/skip reasons and required bytes. Show concrete actions in legacy dry-run; reject unknown selections and preserve stable names/sidecars.
+- Add grouped `daemon run/status/install/uninstall/debug` with legacy spellings retained, staged atomic LaunchAgent replacement and recovery material on partial failure.
+- Add `config paths` with the documented legacy singleton namespace; atomically publish/clean only owned PID files. Keep installer record overrides separate from watcher state.
+- Make install/uninstall previews non-executing, require explicit elevation/purge consent, report partial failures and retain recovery paths; verify daemon/process cleanup before removing binaries/settings.
+- Complete command help/examples, local enum/path completion, `--format text|json` on JSON-capable finite actions and copy progress `--quiet`/`--verbose` without changing the interactive UI.
 - Enable explicit `card copy --execute` with the same planner and transfer engine, structured completed-file counts on partial failure, and non-prompting, offline operation. Empty selections never certify a copy; all verified skips count as completed. Store selected dates separately from completion timestamps and coordinate receipt transactions on Darwin/Linux; history-write failures are visible warnings.
 
 ## 0.0.11

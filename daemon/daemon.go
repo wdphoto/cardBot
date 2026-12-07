@@ -11,10 +11,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"time"
 
+	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/detect"
 	"github.com/wdphoto/cardBot/term"
 )
@@ -119,11 +119,11 @@ func New(c Config) *Daemon {
 
 // PidPath returns the default path for the daemon PID file.
 func PidPath() (string, error) {
-	home, err := os.UserHomeDir()
+	dir, err := config.StateDir()
 	if err != nil {
-		return "", fmt.Errorf("resolving home directory: %w", err)
+		return "", fmt.Errorf("resolving daemon state directory: %w", err)
 	}
-	return filepath.Join(home, ".cardbot", "cardbot.pid"), nil
+	return filepath.Join(dir, "cardbot.pid"), nil
 }
 
 // Run starts the daemon event loop until its caller cancels the context.
@@ -162,21 +162,17 @@ func (d *Daemon) Run(ctx context.Context) error {
 	// The lock above enforces one watcher on supported platforms. The PID file
 	// is a separate aid for status and cleanup, not what grants ownership.
 	if d.pidPath != "" {
-		if err := os.MkdirAll(filepath.Dir(d.pidPath), 0700); err != nil {
-			fmt.Fprintf(d.out, "[%s] Warning: could not create PID directory: %v\n", term.Ts(), err)
-		} else if err := os.WriteFile(d.pidPath, []byte(strconv.Itoa(os.Getpid())), 0644); err != nil {
-			fmt.Fprintf(d.out, "[%s] Warning: could not write PID file: %v\n", term.Ts(), err)
+		cleanup, err := publishPID(d.pidPath, os.Getpid())
+		if err != nil {
+			fmt.Fprintf(d.out, "[%s] Warning: could not publish PID file: %v\n", term.Ts(), err)
+		} else {
+			defer func() {
+				if err := cleanup(); err != nil {
+					fmt.Fprintf(d.out, "[%s] Warning: could not clean up PID file: %v\n", term.Ts(), err)
+				}
+			}()
 		}
 	}
-
-	// Ensure PID file is cleaned up on exit.
-	removePID := func() {
-		if d.pidPath != "" {
-			_ = os.Remove(d.pidPath)
-		}
-	}
-
-	defer removePID()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

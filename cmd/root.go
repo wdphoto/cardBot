@@ -88,7 +88,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 			return nil
 		},
 	}
-	root.SetFlagErrorFunc(invocationError)
+	root.SetFlagErrorFunc(flagError)
 	root.PersistentFlags().Bool("no-color", false, "disable colors and terminal redraws")
 	root.PersistentFlags().BoolVar(&opts.Offline, "offline", false, "skip foreground release checks; local queries need no network")
 
@@ -110,16 +110,19 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	bindRootFlags(v, flags)
 
 	root.AddCommand(newSelfUpdateCommand(info))
-	root.AddCommand(newInstallDaemonCommand())
-	root.AddCommand(newUninstallDaemonCommand())
-	root.AddCommand(newDaemonStatusCommand(info))
-	root.AddCommand(newDaemonDebugCommand())
+	root.AddCommand(newInstallDaemonCommand("install-daemon"))
+	root.AddCommand(newUninstallDaemonCommand("uninstall-daemon"))
+	root.AddCommand(newDaemonStatusCommand(info, "daemon-status"))
+	root.AddCommand(newDaemonDebugCommand("daemon-debug"))
+	root.AddCommand(newDaemonCommand(info, runtime))
 	root.AddCommand(newVersionCommand(info))
 	root.AddCommand(newConfigCommand(runtime))
 	root.AddCommand(newCardCommand(runtime.listCards, info.Version))
 	root.SetHelpCommand(newHelpCommand())
 	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
 	configureLifetime(root)
+	configureDiscoverability(root)
 
 	return root
 }
@@ -173,11 +176,11 @@ func newSelfUpdateCommand(info BuildInfo) *cobra.Command {
 	}
 }
 
-func newInstallDaemonCommand() *cobra.Command {
+func newInstallDaemonCommand(name string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "install-daemon",
-		Short: "Install the LaunchAgent daemon",
-		Args:  noArgs("install-daemon"),
+		Use:   name,
+		Short: "Install the LaunchAgent daemon (macOS)",
+		Args:  noArgs(name),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := runInstallDaemonCommand(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
@@ -187,11 +190,11 @@ func newInstallDaemonCommand() *cobra.Command {
 	}
 }
 
-func newUninstallDaemonCommand() *cobra.Command {
+func newUninstallDaemonCommand(name string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "uninstall-daemon",
-		Short: "Uninstall the LaunchAgent daemon",
-		Args:  noArgs("uninstall-daemon"),
+		Use:   name,
+		Short: "Uninstall the LaunchAgent daemon (macOS)",
+		Args:  noArgs(name),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if code := runUninstallDaemonCommand(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
 				return silentExit(code)
@@ -201,12 +204,12 @@ func newUninstallDaemonCommand() *cobra.Command {
 	}
 }
 
-func newDaemonStatusCommand(info BuildInfo) *cobra.Command {
+func newDaemonStatusCommand(info BuildInfo, name string) *cobra.Command {
 	var opts daemonStatusOptions
 	c := &cobra.Command{
-		Use:   "daemon-status",
+		Use:   name,
 		Short: "Show daemon and LaunchAgent status",
-		Args:  noArgs("daemon-status"),
+		Args:  noArgs(name),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.RecentLaunches < 0 {
 				return invocationError(cmd, fmt.Errorf("--recent-launches must be >= 0"))
@@ -225,9 +228,9 @@ func newDaemonStatusCommand(info BuildInfo) *cobra.Command {
 	return c
 }
 
-func newDaemonDebugCommand() *cobra.Command {
+func newDaemonDebugCommand(name string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "daemon-debug [status|on|off]",
+		Use:   name + " [status|on|off]",
 		Short: "View or change daemon debug logging",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if _, err := parseDaemonDebugMode(args); err != nil {

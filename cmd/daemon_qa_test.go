@@ -148,10 +148,10 @@ func TestDaemonPreferences_IsolatedSaveAndDebug(t *testing.T) {
 	}
 	// Exercise preference changes separately from the fake launchctl lifecycle
 	// in launch's tests. Never install a live agent from a command test.
-	updateSavedDaemonPrefs(func(cfg *config.Config) {
-		cfg.Daemon.Enabled = true
-		cfg.Daemon.StartAtLogin = true
-	})
+	enabled := true
+	if err := updateSavedDaemonPrefs(context.Background(), config.DaemonPatch{Enabled: &enabled, StartAtLogin: &enabled}); err != nil {
+		t.Fatal(err)
+	}
 	if err := executeTestRoot("daemon-debug", "on"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,10 @@ func TestDaemonPreferences_IsolatedSaveAndDebug(t *testing.T) {
 	if err != nil || string(after) != string(before) {
 		t.Fatalf("debug status changed config: %v", err)
 	}
-	updateSavedDaemonPrefs(func(cfg *config.Config) { cfg.Daemon.StartAtLogin = false })
+	disabled := false
+	if err := updateSavedDaemonPrefs(context.Background(), config.DaemonPatch{StartAtLogin: &disabled}); err != nil {
+		t.Fatal(err)
+	}
 	if err := executeTestRoot("daemon-debug", "off"); err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +191,9 @@ func TestDaemonPreferences_PreserveUnreadableConfig(t *testing.T) {
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	updateSavedDaemonPrefs(func(*config.Config) { t.Fatal("must not replace unreadable config with defaults") })
+	if err := updateSavedDaemonPrefs(context.Background(), config.DaemonPatch{}); err == nil {
+		t.Fatal("must not replace unreadable config")
+	}
 	if st, err := os.Stat(path); err != nil || !st.IsDir() {
 		t.Fatalf("unreadable config changed: %v", err)
 	}
@@ -201,7 +206,9 @@ func TestDaemonPreferences_PreserveBrokenConfig(t *testing.T) {
 			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			updateSavedDaemonPrefs(func(*config.Config) { t.Fatal("must not mutate broken configuration") })
+			if err := updateSavedDaemonPrefs(context.Background(), config.DaemonPatch{}); err == nil {
+				t.Fatal("must not mutate broken configuration")
+			}
 			for _, mode := range []string{"on", "off"} {
 				if err := executeTestRoot("daemon-debug", mode); err == nil {
 					t.Fatalf("debug %s accepted broken config", mode)

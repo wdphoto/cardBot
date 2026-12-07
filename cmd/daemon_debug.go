@@ -36,16 +36,14 @@ func runDaemonDebugCommand(ctx context.Context, args []string, out, errOut io.Wr
 		return 1
 	}
 
-	cfg, _, status, err := config.LoadWithStatus(cfgPath)
+	observation, err := config.Observe(cfgPath)
 	if err != nil {
 		fmt.Fprintf(errOut, "Error: could not load config: %v\n", err)
 		return 1
 	}
-	if cfg == nil {
-		cfg = config.Defaults()
-	}
-	if (mode == daemonDebugOn || mode == daemonDebugOff) && (status == config.LoadMalformed || status == config.LoadUnsupported) {
-		fmt.Fprintf(errOut, "Error: refusing to overwrite existing %s config at %s\n", status, cfgPath)
+	cfg, status := observation.Config, observation.Status
+	if status == config.LoadMalformed || status == config.LoadUnsupported {
+		fmt.Fprintf(errOut, "Error: cannot use existing %s config at %s; repair it before changing or inspecting debug preferences.\n", status, cfgPath)
 		return 1
 	}
 
@@ -61,18 +59,7 @@ func runDaemonDebugCommand(ctx context.Context, args []string, out, errOut io.Wr
 			return 0
 		}
 
-		cfg.Daemon.Debug = enabled
-		if strings.TrimSpace(cfg.Daemon.TerminalApp) == "" {
-			cfg.Daemon.TerminalApp = "Terminal"
-		}
-		if !cfg.Daemon.Enabled {
-			cfg.Daemon.StartAtLogin = false
-		}
-
-		if ctx.Err() != nil {
-			return 1
-		}
-		if err := config.Save(cfg, cfgPath); err != nil {
+		if err := observation.SaveDaemon(ctx, config.DaemonPatch{Debug: &enabled}); err != nil {
 			fmt.Fprintf(errOut, "Error: could not save config: %v\n", err)
 			return 1
 		}

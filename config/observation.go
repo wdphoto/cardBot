@@ -276,6 +276,11 @@ func matchingKey(fields map[string]json.RawMessage, key string) string {
 }
 
 func patchString(fields map[string]json.RawMessage, section, field, value string) error {
+	data, _ := json.Marshal(value)
+	return patchValue(fields, section, field, data)
+}
+
+func patchValue(fields map[string]json.RawMessage, section, field string, value json.RawMessage) error {
 	section = matchingKey(fields, section)
 	group := make(map[string]json.RawMessage)
 	if raw := fields[section]; raw != nil && !bytes.Equal(raw, []byte("null")) {
@@ -285,7 +290,7 @@ func patchString(fields map[string]json.RawMessage, section, field, value string
 			return err
 		}
 	}
-	group[matchingKey(group, field)], _ = json.Marshal(value)
+	group[matchingKey(group, field)] = value
 	data, err := json.Marshal(group)
 	if err == nil {
 		fields[section] = data

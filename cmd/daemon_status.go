@@ -3,6 +3,7 @@ package cmd
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -180,8 +181,7 @@ func collectSingleInstanceGuardStatus(processName string, selfPID int, checker f
 	return report
 }
 
-func collectDaemonInstanceStatus(ctx context.Context) daemonStatusDIReport {
-	report := daemonStatusDIReport{}
+func collectDaemonInstanceStatus(ctx context.Context) (report daemonStatusDIReport) {
 
 	pidPath, err := daemon.PidPath()
 	if err != nil {
@@ -189,7 +189,33 @@ func collectDaemonInstanceStatus(ctx context.Context) daemonStatusDIReport {
 		return report
 	}
 	report.PIDPath = pidPath
-
+	defer func() {
+		if report.Running || ctx.Err() != nil {
+			return
+		}
+		held, err := daemon.LockHeld(pidPath + ".lock")
+		msg := ""
+		if err != nil {
+			msg = "checking daemon lock: " + err.Error()
+		} else if held {
+			msg = "daemon lock held; watcher PID could not be confirmed"
+		}
+		if msg != "" {
+			if report.CheckError != "" {
+				report.CheckError += "; "
+			}
+			report.CheckError += msg
+		}
+	}()
+	info, err := os.Lstat(pidPath)
+	if err == nil && !info.Mode().IsRegular() {
+		report.CheckError = "PID file is not a regular file"
+		return report
+	}
+	if err != nil && !os.IsNotExist(err) {
+		report.CheckError = fmt.Sprintf("checking PID file: %v", err)
+		return report
+	}
 	pidData, err := os.ReadFile(pidPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -201,7 +227,7 @@ func collectDaemonInstanceStatus(ctx context.Context) daemonStatusDIReport {
 	}
 
 	pid, err := strconv.Atoi(strings.TrimSpace(string(pidData)))
-	if err != nil {
+	if err != nil || pid <= 0 {
 		report.CheckError = "PID file contains invalid data"
 		return report
 	}
@@ -215,20 +241,22 @@ func collectDaemonInstanceStatus(ctx context.Context) daemonStatusDIReport {
 
 	err = process.Signal(syscall.Signal(0))
 	if err != nil {
-		report.Running = false
+		if !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
+			report.CheckError = fmt.Sprintf("checking PID %d: %v", pid, err)
+		}
 		return report
 	}
 	expectedName := "cardbot"
 	if exe, exeErr := os.Executable(); exeErr == nil {
 		expectedName = filepath.Base(exe)
 	}
-	matches, matchErr := instance.ProcessMatches(ctx, pid, expectedName)
+	matches, matchErr := instance.WatcherMatches(ctx, pid, expectedName)
 	if matchErr != nil {
 		report.CheckError = fmt.Sprintf("verifying PID process identity: %v", matchErr)
 		return report
 	}
 	if !matches {
-		report.CheckError = fmt.Sprintf("PID %d belongs to a different executable", pid)
+		report.CheckError = fmt.Sprintf("PID %d could not be confirmed as the cardbot watcher", pid)
 		return report
 	}
 	report.Running = true

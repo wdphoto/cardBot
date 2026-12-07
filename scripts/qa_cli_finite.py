@@ -26,6 +26,12 @@ def main():
             helper = fake_bin / name
             helper.write_text('#!/bin/sh\nprintf "%s\\n" "$0" >> "$FIXTURE_TRACE"\nexit 99\n')
             helper.chmod(0o700)
+        # Expected read-only status probes have a separate harmless fake.
+        # All UI/eject/network helpers above still fail and leave a trace.
+        (fake_bin / "pgrep").write_text('#!/bin/sh\nexit 1\n')
+        (fake_bin / "pgrep").chmod(0o700)
+        (fake_bin / "launchctl").write_text('#!/bin/sh\nif [ "$1" = print ]; then\n  printf \'%s\\n\' \'Could not find service "com.illwill.cardbot" in domain\' >&2\n  exit 1\nfi\nprintf "%s\\n" "$0" >> "$FIXTURE_TRACE"\nexit 99\n')
+        (fake_bin / "launchctl").chmod(0o700)
         env = {key: value for key, value in os.environ.items() if not key.startswith("CARDBOT_")}
         # Runtime network calls, if regressed, cannot reach the external host.
         env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / "config"), CI="true",
@@ -56,6 +62,24 @@ def main():
         assert run("version", "--bad-option", "--json", expected=2)["code"] == "usage"
         assert run("version", "--timeout", "--json", expected=2, machine=False)
         assert run("config", "show", "--json")["config_status"] == "missing"
+        assert run("version", "--format=json")["version"] == version
+        assert run("version", "--format=text", "--json", expected=2)["code"] == "usage"
+        paths = run("config", "paths", "--json")
+        assert paths["pid_file"] == str(home / ".cardbot" / "cardbot.pid") and paths["lock_file"] == paths["pid_file"] + ".lock", paths
+        assert paths["install_record"] == str(home / ".cardbot" / "install-path"), paths
+        env["CARDBOT_STATE_DIR"] = str(home / "records")
+        redirected = run("config", "paths", "--json")
+        assert redirected["pid_file"] == paths["pid_file"] and redirected["install_record"] == str(home / "records" / "install-path"), redirected
+        del env["CARDBOT_STATE_DIR"]
+        for command in (("daemon", "status"), ("daemon-status",)):
+            status = run(*command, "--json")
+            assert status["daemon_instance"]["running"] is False and status["daemon_instance"]["pid_path"] == paths["pid_file"], status
+        assert run("daemon", "debug", "status", machine=False) == "Daemon debug logging: disabled\n"
+        assert run("daemon", "run", expected=1, machine=False)  # missing saved configuration, no watcher
+        assert "Documentation:" in run("card", "copy", "--help", machine=False)
+        completion = subprocess.run([str(binary), "__complete", "card", "copy", "--select", "ph"], cwd=tmp, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+        assert completion.returncode == 0 and "photos" in completion.stdout, completion
+        assert not list(home.iterdir()), "help, status, completion or missing-config run created state"
 
         card = tmp / "-Card "
         dcim = card / "DCIM" / "100NIKON"
@@ -114,7 +138,7 @@ def main():
         assert not list(dest.rglob("*.part"))
         assert not (home / ".cardbot").exists() and not (home / "Library" / "LaunchAgents").exists()
         assert not trace.exists(), "finite commands invoked a host helper"
-        print("Synthetic finite CLI QA passed (version/help, errors, settings, inspection, preview, execution)")
+        print("Synthetic finite CLI QA passed (version/help/completion, formats, paths, daemon status, settings, inspection, preview, execution)")
 
 
 if __name__ == "__main__":

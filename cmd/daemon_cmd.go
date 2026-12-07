@@ -143,11 +143,14 @@ func installDaemonWith(ctx context.Context, exe string, install func(string) (st
 	if err != nil {
 		return "", err
 	}
-	_, _, status, err := config.LoadWithStatus(path)
+	observation, err := config.Observe(path)
 	if err != nil {
 		return "", err
 	}
-	if err := validateDaemonConfig(path, status); err != nil {
+	if err := validateDaemonConfig(path, observation.Status); err != nil {
+		return "", err
+	}
+	if err := observation.CheckWritable(); err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
@@ -162,10 +165,8 @@ func installDaemonWith(ctx context.Context, exe string, install func(string) (st
 	}
 	// Read the settings again rather than overwriting a config that may have
 	// changed during login installation.
-	err = updateSavedDaemonPrefs(func(cfg *config.Config) {
-		cfg.Daemon.Enabled = true
-		cfg.Daemon.StartAtLogin = true
-	})
+	enabled := true
+	err = updateSavedDaemonPrefs(ctx, config.DaemonPatch{Enabled: &enabled, StartAtLogin: &enabled})
 	if err != nil {
 		return plist, fmt.Errorf("LaunchAgent installed at %s but login preferences were not saved: %w", plist, err)
 	}
@@ -183,9 +184,8 @@ func runUninstallDaemonCommand(ctx context.Context, out, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "Error: LaunchAgent removed but login preferences were not saved: %v\n", err)
 		return 1
 	}
-	if err := updateSavedDaemonPrefs(func(cfg *config.Config) {
-		cfg.Daemon.StartAtLogin = false
-	}); err != nil && !errors.Is(err, errNoDaemonPrefs) {
+	disabled := false
+	if err := updateSavedDaemonPrefs(ctx, config.DaemonPatch{StartAtLogin: &disabled}); err != nil && !errors.Is(err, errNoDaemonPrefs) {
 		fmt.Fprintf(errOut, "Error: LaunchAgent removed but login preferences were not saved: %v\n", err)
 		return 1
 	}

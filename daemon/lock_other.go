@@ -27,6 +27,17 @@ func acquireProcessLock(path string) (*processLock, error) {
 	return &processLock{f: f, path: path}, nil
 }
 
+func LockHeld(path string) (bool, error) {
+	_, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, errors.New("cannot distinguish active from stale lock on this platform")
+}
+
 func (l *processLock) Close() error {
 	if l == nil || l.f == nil {
 		return nil

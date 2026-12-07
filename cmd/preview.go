@@ -45,7 +45,7 @@ type previewReport struct {
 
 func newCardCopyCommand(version string) *cobra.Command {
 	var mode string
-	var preview, execute bool
+	var preview, execute, quiet, verbose bool
 	var selection cardcopy.Selection
 	c := &cobra.Command{
 		Use:   "copy PATH (--preview | --execute)",
@@ -57,6 +57,12 @@ func newCardCopyCommand(version string) *cobra.Command {
 			}
 			if preview == execute {
 				return invocationError(cmd, fmt.Errorf("choose exactly one of --preview or --execute"))
+			}
+			if quiet && verbose {
+				return invocationError(cmd, fmt.Errorf("--quiet and --verbose cannot be combined"))
+			}
+			if verbose && (preview || jsonRequested(cmd)) {
+				return invocationError(cmd, fmt.Errorf("--verbose progress requires text execution; omit it for preview/JSON"))
 			}
 			if err := validateIngestFlags(cmd); err != nil {
 				return err
@@ -75,6 +81,8 @@ func newCardCopyCommand(version string) *cobra.Command {
 	}
 	c.Flags().BoolVarP(&preview, "preview", "n", false, "show the plan; do not copy or write history")
 	c.Flags().BoolVar(&execute, "execute", false, "copy files and record successful ingest without prompting")
+	c.Flags().BoolVarP(&quiet, "quiet", "q", false, "suppress optional transfer progress (not results/errors)")
+	c.Flags().BoolVarP(&verbose, "verbose", "v", false, "show text transfer progress even without a terminal")
 	c.Flags().StringVar(&mode, "select", "all", "selection: all, photos, videos, selects, today or yesterday")
 	addIngestFlags(c.Flags())
 	addJSONFlag(c)

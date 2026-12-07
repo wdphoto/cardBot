@@ -40,13 +40,17 @@ func runCopyExecution(cmd *cobra.Command, plan *cardcopy.Plan, source *fsutil.So
 	// Keep machine stderr available for a single error document. Plain human
 	// progress is periodic and only on a terminal; no cursor state to restore.
 	var progress cardcopy.ProgressFunc
-	if !jsonRequested(cmd) && !inCI() && term.Detect(cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()).Stderr {
+	quiet, _ := cmd.Flags().GetBool("quiet")
+	verbose, _ := cmd.Flags().GetBool("verbose")
+	if !quiet && !jsonRequested(cmd) && (verbose || (!inCI() && term.Detect(cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()).Stderr)) {
 		ui := commandPresentation(cmd)
 		last := time.Now()
+		lastFiles := -1
 		progress = func(p cardcopy.Progress) {
-			if time.Since(last) >= 2*time.Second || p.FilesDone == p.FilesTotal {
+			if (verbose && p.FilesDone != lastFiles) || time.Since(last) >= 2*time.Second || p.FilesDone == p.FilesTotal {
 				ui.Println(cardcopy.FormatProgressLine(p))
 				last = time.Now()
+				lastFiles = p.FilesDone
 			}
 		}
 	}

@@ -37,6 +37,9 @@ jobs:
       - name: Synthetic finite CLI contract
         run: python3 scripts/qa_cli_finite.py
 
+      - name: Isolated installer and uninstaller contract
+        run: bash scripts/qa_052_installer_safety.sh
+
       - name: Vet
         run: go vet ./...
 
@@ -137,6 +140,9 @@ jobs:
 
       - name: Synthetic finite CLI contract
         run: python3 scripts/qa_cli_finite.py
+
+      - name: Isolated installer and uninstaller contract
+        run: bash scripts/qa_052_installer_safety.sh
 
       - name: Vet and Staticcheck (macOS)
         run: |

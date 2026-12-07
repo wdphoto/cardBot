@@ -120,7 +120,24 @@ func classifyError(err error) errorReport {
 
 func jsonRequested(cmd *cobra.Command) bool {
 	value, _ := cmd.Flags().GetBool("json")
-	return value
+	format, _ := cmd.Flags().GetString("format")
+	return value || format == "json"
+}
+
+func validateOutputMode(cmd *cobra.Command) error {
+	flags := cmd.Flags()
+	if flags.Lookup("json") == nil || flags.Lookup("format") == nil {
+		return nil
+	}
+	format, _ := flags.GetString("format")
+	if format != "text" && format != "json" {
+		return invocationError(cmd, fmt.Errorf("--format must be text or json"))
+	}
+	machine, _ := flags.GetBool("json")
+	if flags.Changed("format") && flags.Changed("json") && machine != (format == "json") {
+		return invocationError(cmd, fmt.Errorf("--json and --format request different output formats"))
+	}
+	return nil
 }
 
 // Independent placeholder storage makes the intent probe unable to change
@@ -151,15 +168,22 @@ func outputIntent(root *cobra.Command, args []string) bool {
 		probe.AddFlag(&copy)
 	})
 	machine := false
-	// The real parser still decides validity. This pass only observes the
-	// last unambiguous JSON choice; an invalid JSON value itself is usage.
+	invalidJSON := false
+	format := ""
+	// The real parser validates values and conflicts. If either explicit
+	// output choice requests JSON, even a conflict gets a JSON diagnostic.
 	_ = probe.ParseAll(remaining, func(f *pflag.Flag, value string) error {
-		if f.Name == "json" {
-			machine, _ = strconv.ParseBool(value)
+		switch f.Name {
+		case "json":
+			var err error
+			machine, err = strconv.ParseBool(value)
+			invalidJSON = invalidJSON || err != nil
+		case "format":
+			format = value
 		}
 		return nil
 	})
-	return machine
+	return !invalidJSON && (machine || format == "json")
 }
 
 func executeRoot(ctx context.Context, root *cobra.Command, args []string) int {
@@ -238,4 +262,5 @@ func renderResult(cmd *cobra.Command, value any, plain func(io.Writer) error) er
 
 func addJSONFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("json", false, "output machine-readable JSON")
+	cmd.Flags().String("format", "text", "output format: text or json")
 }

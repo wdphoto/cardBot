@@ -68,7 +68,7 @@ func configureLifetime(root *cobra.Command) {
 		if timeout, _ := root.PersistentFlags().GetDuration("timeout"); timeout < 0 {
 			return invocationError(cmd, fmt.Errorf("--timeout must be >= 0"))
 		}
-		return nil
+		return validateOutputMode(cmd)
 	}
 	root.RunE = withCommandDeadline(root.RunE, 0)
 	for _, child := range root.Commands() {
@@ -80,6 +80,8 @@ func configureChildLifetime(cmd *cobra.Command) {
 	timeout := localOperationTimeout
 	if cmd.Name() == "self-update" {
 		timeout = selfUpdateTimeout
+	} else if cmd.Name() == "run" && cmd.Parent().Name() == "daemon" {
+		timeout = 0 // watcher lifetime, same as --daemon
 	} else if cmd.Name() == "setup" && cmd.Parent().Name() == "config" {
 		// A human must have time to answer setup prompts. An explicit
 		// --timeout still bounds this operation.

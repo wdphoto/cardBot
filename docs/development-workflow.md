@@ -80,7 +80,7 @@ for script in scripts/*.sh; do bash -n "$script"; done
 bash scripts/qa_release_version.sh
 ```
 
-`make test` runs `go test ./... -count=1 -race`. Run `gofmt` on changed Go files. `make build` builds a development binary using VERSION and build metadata; `make clean` removes generated output. Keep shell and installer QA isolated to temporary homes and fake commands (see [installer QA](../scripts/qa_052_installer_safety.sh)); do not run all smoke/capture scripts indiscriminately.
+`make test` runs `go test ./... -count=1 -race`. Run `gofmt` on changed Go files. `make build` builds a development binary using VERSION and build metadata; `make clean` removes generated output. Keep shell and installer QA isolated to temporary homes and fake commands (`bash scripts/qa_052_installer_safety.sh`, also run in Linux/macOS CI); do not run all smoke/capture scripts indiscriminately.
 
 For changes to the terminal presentation or cancellation lifecycle, the Go suite retains plain/color operator-view goldens in `cmd/testdata/startup_*.golden` and `app/testdata/operator_*.golden`. They quote control bytes and normalize fixture paths and timestamps; review intentional changes before regenerating with `go test ./cmd ./app -run '^Test(StartupOperatorViewGolden|OperatorViewGolden)$' -update`. On macOS/Linux also run `python3 scripts/qa_cli_terminal.py`: it builds a temporary test binary and exercises actual PTY cursor controls, interrupted synthetic copies and full-verification cleanup with fake detection. This is automated terminal QA, not physical-card or real GUI sign-off.
 

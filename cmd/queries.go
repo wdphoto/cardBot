@@ -31,11 +31,13 @@ func newVersionCommand(info BuildInfo) *cobra.Command {
 }
 
 type helpReport struct {
-	Command     string        `json:"command"`
-	Usage       string        `json:"usage"`
-	Description string        `json:"description"`
-	Subcommands []helpCommand `json:"subcommands"`
-	Flags       []helpFlag    `json:"flags"`
+	Command       string        `json:"command"`
+	Usage         string        `json:"usage"`
+	Description   string        `json:"description"`
+	Examples      string        `json:"examples,omitempty"`
+	Documentation string        `json:"documentation,omitempty"`
+	Subcommands   []helpCommand `json:"subcommands"`
+	Flags         []helpFlag    `json:"flags"`
 }
 
 type helpCommand struct {
@@ -56,7 +58,7 @@ type helpFlag struct {
 func describeCommand(cmd *cobra.Command) helpReport {
 	cmd.InitDefaultHelpFlag()
 	r := helpReport{
-		Command: cmd.CommandPath(), Usage: cmd.UseLine(), Description: cmd.Short,
+		Command: cmd.CommandPath(), Usage: cmd.UseLine(), Description: cmd.Short, Examples: cmd.Example, Documentation: documentationURL,
 		Subcommands: []helpCommand{}, Flags: []helpFlag{},
 	}
 	for _, child := range cmd.Commands() {
@@ -88,6 +90,9 @@ func helpTarget(root *cobra.Command, args []string) (*cobra.Command, error) {
 			}
 		}
 		if next == nil {
+			if suggestions := current.SuggestionsFor(arg); len(suggestions) > 0 {
+				return nil, fmt.Errorf("unknown help topic %q under %s; did you mean %q?", arg, current.CommandPath(), suggestions[0])
+			}
 			return nil, fmt.Errorf("unknown help topic %q under %s", arg, current.CommandPath())
 		}
 		current = next

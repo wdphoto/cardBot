@@ -103,7 +103,7 @@ func Defaults() *Config {
 		Advanced: Advanced{
 			BufferSizeKB: 256,
 			ExifWorkers:  4,
-			LogFile:      "~/.cardbot/cardbot.log",
+			LogFile:      DefaultLogFile,
 			VerifyMode:   VerifySize,
 			CheckUpdates: true,
 		},
@@ -113,11 +113,14 @@ func Defaults() *Config {
 // Path returns the default config file path.
 // Uses os.UserConfigDir() for platform-appropriate location:
 //   - macOS: ~/Library/Application Support/cardbot/config.json
-//   - Linux: ~/.config/cardbot/config.json
+//   - Linux: $XDG_CONFIG_HOME/cardbot/config.json or ~/.config/cardbot/config.json
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
+	}
+	if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\r\n") {
+		return "", fmt.Errorf("config directory must be an absolute single-line path")
 	}
 	return filepath.Join(dir, "cardbot", "config.json"), nil
 }

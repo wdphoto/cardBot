@@ -57,6 +57,8 @@ The easy install:
 curl -fsSL https://raw.githubusercontent.com/wdphoto/cardBot/main/scripts/install.sh | sh
 ```
 
+The installer checks release checksums before replacing a binary. Use `sh -s -- --dry-run` after the pipe to preview (the script itself is downloaded, but it downloads no assets). By default it never elevates; if `/usr/local/bin` is unavailable it falls back to `~/.local/bin`. Explicit `--install-dir` is never silently redirected. Use `--sudo` only when you want elevation for that destination; noninteractive calls use `sudo -n`. See [state paths and installer recovery](docs/state-and-installation.md).
+
 ## Development versions
 
 `VERSION` is the source of truth for development builds, currently **`0.0.12-dev`**. Both `go build` and `make build` use it; `make build` also records the commit, dirty-tree state, and build date separately. Local builds no longer derive their version from the nearest Git tag.
@@ -80,13 +82,14 @@ Or run a finite command and return immediately, without launching the reader:
 ```bash
 cardbot version --json
 cardbot config show
+cardbot config paths --json
 cardbot card list
 cardbot card inspect "/Volumes/Your Card" --json
 cardbot card copy "/Volumes/Your Card" --preview --select photos --dest ~/Pictures/Job
 cardbot card copy "/Volumes/Your Card" --execute --select photos --dest ~/Pictures/Job --verify-mode full --json
 ```
 
-The finite observations and previews are read-only. `card copy` requires an explicit `--preview` (or `-n`) or `--execute`; the latter transfers files without prompting and records a completed ingest when possible. It never overwrites media destinations or automatically ejects. Empty selections do not record an ingest; already-present files are accounted for using the selected verification policy. `config setup --dest ~/Pictures/Job --naming timestamp --yes` explicitly saves settings and exits without starting the watcher. See the [finite CLI reference](docs/cli-reference.md) for settings precedence, JSON schemas, exit codes and preview actions.
+The finite observations and previews are read-only. `card copy` requires an explicit `--preview` (or `-n`) or `--execute`; the latter transfers files without prompting and records a completed ingest when possible. It never overwrites media destinations or automatically ejects. Empty selections do not record an ingest; already-present files are accounted for using the selected verification policy. `config setup --dest ~/Pictures/Job --naming timestamp --yes` explicitly saves settings and exits without starting the watcher. See the [finite CLI reference](docs/cli-reference.md) for settings precedence, JSON schemas, exit codes and preview actions. Finite queries use text by default or `--json` / `--format=json`. Text execution supports `--quiet` to suppress optional progress or `--verbose` to show progress even without a terminal; final results and errors remain visible.
 
 For the legacy interactive analysis and copy-preview session (no media copies or `.cardbot` writes):
 
@@ -121,7 +124,17 @@ To run the setup again:
 cardbot --setup
 ```
 
-Setup changes destination and naming settings, not the login job. Use `cardbot install-daemon` or `cardbot uninstall-daemon` for explicit login-agent management.
+Setup changes destination and naming settings, not the login job. The watcher and macOS login agent have their own commands:
+
+```bash
+cardbot daemon status --json
+cardbot daemon run
+cardbot daemon install       # macOS, explicitly install the login job
+cardbot daemon uninstall     # macOS, explicitly remove the login job
+cardbot daemon debug status
+```
+
+Legacy `--daemon`, `install-daemon`, `uninstall-daemon`, `daemon-status`, and `daemon-debug` remain supported. Debug on/off saves preferences for the next watcher start; it does not restart the running job. Use `cardbot help daemon --json` to inspect capabilities and `cardbot completion zsh` (or bash/fish/powershell) for shell completion output.
 
 Resetting removes the saved settings file (not the login job). Confirm that deliberately with `cardbot --reset --yes`. Reset cannot be combined with a card target, dry-run or another action; conflicting modes and invalid flags exit with status 2.
 
@@ -151,7 +164,7 @@ Resetting removes the saved settings file (not the login job). Confirm that deli
 | **0.0.8** | Card copy operations | Complete |
 | **0.0.10** | Release/copy correctness pass | Complete |
 | **0.0.11** | Ingest safety fixes and release hardening | Published alpha |
-| **0.0.12** | CLI foundations, local queries, previews and one-shot ingest | In development (unreleased) |
+| **0.0.12** | CLI foundations, queries/preview/one-shot ingest and lifecycle polish | In development (unreleased) |
 | **0.1.0** | First public release target | Planned |
 | **Later** | Copyright check and injection | Planned |
 
@@ -165,18 +178,24 @@ During a copy, cancel with `\` and Enter and wait for completion before ejecting
 
 cardBot never deletes source media or formats cards. A successful ingest may update the card's `.cardbot` history; if that write fails (for example, on a write-protected card), cardBot warns without treating the completed ingest as failed. It does not create write-access probes.
 
-The displayed status describes the **last recorded ingest**, not whether every current file is backed up. “Photos from ingest day” and “Photos from day before ingest” refer to that recorded operation, not today's date. Formatting in the camera erases `.cardbot` along with the media; “No recorded ingest” means no readable record was found, not that the card has never been copied. Verify your destination independently before formatting.
+The displayed status describes the **last recorded ingest**, not whether every current file is backed up. Dated ingests record the selected calendar day separately from completion time; older receipts without a known date label that date as not recorded. Formatting in the camera erases `.cardbot` along with the media; “No recorded ingest” means no readable record was found, not that the card has never been copied. Verify your destination independently before formatting.
 
 
 ## Uninstalling
 
 ```bash
-# Full uninstall (daemon + binary)
-sh scripts/uninstall.sh --install-dir ~/bin
+# Preview the downloadable uninstaller (no deletion or process changes)
+curl -fsSL https://raw.githubusercontent.com/wdphoto/cardBot/main/scripts/uninstall.sh | sh -s -- --dry-run
 
-# Full uninstall + purge config + logs
-sh scripts/uninstall.sh --install-dir ~/bin --purge
+# Remove login agent and verified installed binaries, retaining settings/logs
+curl -fsSL https://raw.githubusercontent.com/wdphoto/cardBot/main/scripts/uninstall.sh | sh
+
+# From a checkout, preview then explicitly confirm removal of named settings/default logs
+sh scripts/uninstall.sh --purge --dry-run
+sh scripts/uninstall.sh --purge --yes
 ```
+
+For a custom location, use `--install-dir /absolute/path` and the same `CARDBOT_STATE_DIR` used at installation. `--sudo` permits elevation only for known/explicit binary paths. Active or uncertain processes, failed required removals, and partial login cleanup cause a nonzero status and retain recovery records. The uninstaller never recursively removes user directories, custom logs, media receipts, or daemon locks. See [state paths and installer recovery](docs/state-and-installation.md).
 
 ## License
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -219,6 +220,31 @@ func TestCopyLateSignalReportsCommittedReceipt(t *testing.T) {
 	var report errorReport
 	if err := json.Unmarshal([]byte(errs), &report); err != nil || report.Partial == nil || report.Partial.Copy == nil || report.Partial.Copy.FilesCopied != 3 || report.Partial.Copy.ReceiptState != "written" {
 		t.Fatalf("lost late work: %s (%v)", errs, err)
+	}
+}
+
+func TestFiniteCopyProgressModes(t *testing.T) {
+	isolatedDaemonConfigPath(t)
+	clearRuntimeEnv(t)
+	t.Setenv("CI", "true")
+	for _, tc := range []struct {
+		name     string
+		flags    []string
+		progress bool
+		machine  bool
+	}{{"text default", nil, false, false}, {"text quiet", []string{"--quiet"}, false, false}, {"text verbose", []string{"--verbose"}, true, false}, {"json quiet", []string{"--format=json", "--quiet"}, false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			card := fixtureCard(t)
+			dest := t.TempDir()
+			args := append([]string{"card", "copy", card, "--execute", "--dest", dest}, tc.flags...)
+			code, out, errs := invokeCLI(context.Background(), finiteTestRoot(t, BuildInfo{}), args...)
+			if code != 0 || strings.Contains(errs, "Copying") != tc.progress || strings.Contains(errs, "\x1b") || out == "" {
+				t.Fatalf("progress: %d %q %q", code, out, errs)
+			}
+			if tc.machine && !json.Valid([]byte(out)) {
+				t.Fatalf("invalid JSON: %q", out)
+			}
+		})
 	}
 }
 
