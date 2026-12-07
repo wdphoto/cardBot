@@ -59,9 +59,9 @@ curl -fsSL https://raw.githubusercontent.com/wdphoto/cardBot/main/scripts/instal
 
 ## Development versions
 
-`VERSION` is the source of truth for development builds, currently **`0.1.0-dev`**. Both `go build` and `make build` use it; `make build` also records the commit, dirty-tree state, and build date separately. Local builds no longer derive their version from the nearest Git tag.
+`VERSION` is the source of truth for development builds, currently **`0.0.12-dev`**. Both `go build` and `make build` use it; `make build` also records the commit, dirty-tree state, and build date separately. Local builds no longer derive their version from the nearest Git tag.
 
-[**`v0.0.11`**](https://github.com/wdphoto/cardBot/releases/tag/v0.0.11) is published; **`v0.1.0`** is the next minor milestone, not a release yet. See [GitHub Latest](https://github.com/wdphoto/cardBot/releases/latest) for the current download. From `0.0.10`, run `cardbot self-update`. On an older `0.8.x` or `0.9.0` release, SemVer treats `0.0.11` as lower: rerun the [installer](#installation) if you want to switch lines. The updater will not downgrade an existing binary.
+The `0.0.x` line is alpha development. [**`v0.0.11`**](https://github.com/wdphoto/cardBot/releases/tag/v0.0.11) is the current published release; `v0.0.12` is the next alpha version, not yet released. **`v0.1.0`** remains the first public release target. See [GitHub Latest](https://github.com/wdphoto/cardBot/releases/latest) for the current download. From `0.0.10`, run `cardbot self-update`. On an older `0.8.x` or `0.9.0` release, SemVer treats `0.0.11` as lower: rerun the [installer](#installation) if you want to switch lines. The updater will not downgrade an existing binary.
 
 Go’s `@latest` selects by SemVer, not GitHub’s Latest label; it currently resolves to the historical `v0.9.0` tag. Use the installer for a release binary, or check out the exact tag when building from source.
 
@@ -137,8 +137,9 @@ Resetting removes the saved settings file (not the login job). Confirm that deli
 | **0.0.7** | Code Refactor | Complete |
 | **0.0.8** | Card copy operations | Complete |
 | **0.0.10** | Release/copy correctness pass | Complete |
-| **0.0.11** | Ingest safety fixes and release hardening | Released |
-| **0.1.0** | Next minor milestone | In development |
+| **0.0.11** | Ingest safety fixes and release hardening | Published alpha |
+| **0.0.12** | CLI foundations and continued alpha development | In development (unreleased) |
+| **0.1.0** | First public release target | Planned |
 | **Later** | Copyright check and injection | Planned |
 
 For contributing and release procedures, see the [development workflow](docs/development-workflow.md). Active milestones use `live/` branches, `stage` integrates completed work, and `main` is the accepted production branch.
