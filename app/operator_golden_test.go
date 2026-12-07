@@ -54,7 +54,7 @@ func TestOperatorViewGolden(t *testing.T) {
 			a.ui = term.NewPresentation(&out, term.Style{Color: color, Animate: color})
 			a.dryRun = false
 			a.cfg.Advanced.VerifyMode = config.VerifyFull
-			a.writeDotfile = func(dotfile.WriteOptions) error { return nil }
+			a.writeDotfile = func(context.Context, dotfile.WriteOptions) error { return nil }
 			card.Brand = "Nikon"
 			card.TotalBytes, card.UsedBytes = 32*1024*1024, totalBytes
 			result := &analyze.Result{

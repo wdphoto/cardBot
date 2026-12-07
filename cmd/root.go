@@ -116,7 +116,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	root.AddCommand(newDaemonDebugCommand())
 	root.AddCommand(newVersionCommand(info))
 	root.AddCommand(newConfigCommand(runtime))
-	root.AddCommand(newCardCommand(runtime.listCards))
+	root.AddCommand(newCardCommand(runtime.listCards, info.Version))
 	root.SetHelpCommand(newHelpCommand())
 	root.InitDefaultHelpCmd()
 	configureLifetime(root)

@@ -4,6 +4,7 @@
 package dotfile
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -23,6 +24,7 @@ const (
 // CopyEntry tracks a single copy mode operation.
 type CopyEntry struct {
 	Mode               string    `json:"mode"`
+	SelectionDate      string    `json:"selection_date,omitempty"`
 	Timestamp          time.Time `json:"-"` // Parsed from json string
 	RawTimestamp       string    `json:"timestamp"`
 	Destination        string    `json:"destination"`
@@ -192,7 +194,8 @@ type WriteOptions struct {
 	Source             *fsutil.Source // Optional identity of the card that was copied.
 	CardPath           string
 	Destination        string
-	Mode               string // Selection key from the interactive command (including "today"/"yesterday").
+	Mode               string // Canonical selection key (including "today"/"yesterday").
+	SelectionDate      string // Captured date for relative-day selections.
 	FilesCopied        int
 	BytesCopied        int64
 	Verified           bool
@@ -204,8 +207,23 @@ type WriteOptions struct {
 // It replaces the entry for this mode and carries other modes from the old
 // receipt into a v2 file. A malformed file can be replaced, but a readable
 // schema tag from an unknown version is left alone. The rename publishes a
-// whole JSON document; it doesn't lock the read/modify/write across processes.
+// whole JSON document. Cooperating writers lock the acquired root for the
+// read/merge/publish transaction; contention fails without changing history.
 func Write(opts WriteOptions) error {
+	return WriteContext(context.Background(), opts)
+}
+
+func WriteContext(ctx context.Context, opts WriteOptions) error {
+	return writeContext(ctx, opts, time.Now)
+}
+
+func writeContext(ctx context.Context, opts WriteOptions, now func() time.Time) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if opts.SelectionDate != "" && !validSelectionDate(opts.SelectionDate) {
+		return fmt.Errorf("invalid selection date: expected YYYY-MM-DD")
+	}
 	source := opts.Source
 	if source == nil {
 		var err error
@@ -219,8 +237,26 @@ func Write(opts WriteOptions) error {
 		return err
 	}
 	defer root.Close()
+	lock, err := lockReceipt(root)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := source.Check(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
-	old, err := root.ReadFile(fileName)
+	var old []byte
+	info, err := root.Lstat(fileName)
+	if err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", fileName)
+		}
+		old, err = root.ReadFile(fileName)
+	}
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -232,11 +268,12 @@ func Write(opts WriteOptions) error {
 	}
 	status := parseStatus(old)
 
-	now := time.Now()
+	completedAt := now()
 	newEntry := CopyEntry{
 		Mode:               opts.Mode,
-		Timestamp:          now,
-		RawTimestamp:       now.Format(time.RFC3339),
+		SelectionDate:      opts.SelectionDate,
+		Timestamp:          completedAt,
+		RawTimestamp:       completedAt.Format(time.RFC3339),
 		Destination:        opts.Destination,
 		FilesCopied:        opts.FilesCopied,
 		BytesCopied:        opts.BytesCopied,
@@ -299,6 +336,9 @@ func Write(opts WriteOptions) error {
 	if err := source.Check(); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := root.Rename(tmpName, fileName); err != nil {
 		return err
 	}
@@ -322,10 +362,24 @@ func FormatStatus(s Status) string {
 		return "No recorded ingest"
 	}
 	label := formatModeLabel(latest.Mode)
+	if latest.Mode == "today" || latest.Mode == "yesterday" {
+		if validSelectionDate(latest.SelectionDate) {
+			label = "Photos from " + latest.SelectionDate
+		} else {
+			label = "Photos selected as " + latest.Mode + " (date not recorded)"
+		}
+	}
 	if label == "" {
 		label = "Unspecified selection"
 	}
 	return "Last recorded ingest: " + latest.Timestamp.Format(time.RFC3339) + " — " + label
+}
+
+// Historical receipt content is untrusted. Only render an exact calendar
+// date; a missing or malformed value is not an inferred selection date.
+func validSelectionDate(date string) bool {
+	t, err := time.Parse("2006-01-02", date)
+	return err == nil && t.Format("2006-01-02") == date
 }
 
 // formatModeLabel normalizes a copy mode key for user-facing display.

@@ -14,6 +14,7 @@ import (
 	"github.com/wdphoto/cardBot/cardcopy"
 	"github.com/wdphoto/cardBot/detect"
 	"github.com/wdphoto/cardBot/dotfile"
+	"github.com/wdphoto/cardBot/fsutil"
 )
 
 func TestHandleCopySuccess_DryRun_NoSideEffects(t *testing.T) {
@@ -23,7 +24,7 @@ func TestHandleCopySuccess_DryRun_NoSideEffects(t *testing.T) {
 	a := &App{copiedModes: make(map[string]bool)}
 	card := &detect.Card{Path: cardPath}
 
-	a.handleCopySuccess(card, "all", t.TempDir(), &cardcopy.Result{
+	a.handleCopySuccess(context.Background(), card, testSelection("all"), t.TempDir(), &cardcopy.Result{
 		FilesCopied: 42,
 		BytesCopied: 1024,
 		Elapsed:     2 * time.Second,
@@ -44,10 +45,14 @@ func TestHandleCopySuccess_RealCopy_WritesDotfileAndMarksMode(t *testing.T) {
 
 	cardPath := t.TempDir()
 	a := &App{copiedModes: make(map[string]bool), writeDotfile: defaultDotfileWriter}
-	card := &detect.Card{Path: cardPath}
+	source, err := fsutil.IdentifySource(cardPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := &detect.Card{Path: cardPath, Source: source}
 	dest := t.TempDir()
 
-	a.handleCopySuccess(card, "all", dest, &cardcopy.Result{
+	a.handleCopySuccess(context.Background(), card, testSelection("all"), dest, &cardcopy.Result{
 		FilesCopied: 7,
 		BytesCopied: 2048,
 		Elapsed:     3 * time.Second,
@@ -77,17 +82,21 @@ func TestHandleCopySuccess_UsesInjectedDotfileWriter(t *testing.T) {
 
 	cardPath := t.TempDir()
 	a := &App{copiedModes: make(map[string]bool)}
-	card := &detect.Card{Path: cardPath}
+	source, err := fsutil.IdentifySource(cardPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := &detect.Card{Path: cardPath, Source: source}
 
 	called := 0
 	var got dotfile.WriteOptions
-	a.writeDotfile = func(opts dotfile.WriteOptions) error {
+	a.writeDotfile = func(_ context.Context, opts dotfile.WriteOptions) error {
 		called++
 		got = opts
 		return nil
 	}
 
-	a.handleCopySuccess(card, "photos", "/dest/path", &cardcopy.Result{
+	a.handleCopySuccess(context.Background(), card, testSelection("photos"), "/dest/path", &cardcopy.Result{
 		FilesCopied: 5,
 		BytesCopied: 4096,
 		Elapsed:     time.Second,
@@ -115,7 +124,7 @@ func TestCopyFiltered_ReportsActualStatusWriteFailureWithoutProbe(t *testing.T) 
 			// permission probe here would produce a false read-only warning.
 			card.Path = filepath.Join(t.TempDir(), "unprobed-card")
 			writes := 0
-			a.writeDotfile = func(dotfile.WriteOptions) error {
+			a.writeDotfile = func(context.Context, dotfile.WriteOptions) error {
 				writes++
 				return writeErr
 			}
@@ -222,7 +231,7 @@ func TestIncompleteInventoryLeavesModeRetryable(t *testing.T) {
 				}
 			}
 			writes := 0
-			a.writeDotfile = func(dotfile.WriteOptions) error { writes++; return nil }
+			a.writeDotfile = func(context.Context, dotfile.WriteOptions) error { writes++; return nil }
 			copyAll := func() {
 				a.handleCopyCmd(card, "all")
 				out := waitOutcome(t, a)

@@ -54,6 +54,8 @@ type Result struct {
 	DestPath     string
 	Warnings     []string // Advisory diagnostics only; inventory errors are fatal.
 	VerifyMethod string   // Verification method used: "size" or "full"
+	EmptyReason  string   // empty_card or no_matches, for an empty successful plan.
+	DryRun       bool     // plan counts, not actual completed publications.
 }
 
 // Options configures the copy operation.
@@ -75,14 +77,15 @@ type Options struct {
 // account for); BytesRequired counts only bytes that need new space.
 // Planning may read existing payloads in full verification mode but never writes.
 type Plan struct {
-	source        *fsutil.Source
-	destination   destinationLocation
-	Options       Options
-	Files         []PlannedFile
-	TotalBytes    int64
-	BytesRequired int64
-	Warnings      []string
-	VerifyMethod  string
+	source         *fsutil.Source
+	destination    destinationLocation
+	Options        Options
+	Files          []PlannedFile
+	InventoryFiles int // all regular DCIM files before selection
+	TotalBytes     int64
+	BytesRequired  int64
+	Warnings       []string
+	VerifyMethod   string
 }
 
 // PlannedFile is one source file and its resolved destination. SourceRelPath
@@ -300,12 +303,13 @@ func PlanCopy(ctx context.Context, opts Options) (*Plan, error) {
 	}
 
 	plan := &Plan{
-		source:       source,
-		destination:  destination,
-		Options:      opts,
-		Files:        make([]PlannedFile, 0, len(files)),
-		TotalBytes:   totalBytes,
-		VerifyMethod: verifyMethod,
+		source:         source,
+		destination:    destination,
+		Options:        opts,
+		Files:          make([]PlannedFile, 0, len(files)),
+		InventoryFiles: len(files),
+		TotalBytes:     totalBytes,
+		VerifyMethod:   verifyMethod,
 	}
 	if selectedFiles == 0 {
 		if err := source.Check(); err != nil {
@@ -401,7 +405,17 @@ func execute(ctx context.Context, plan *Plan, onProgress ProgressFunc, now func(
 	}
 	defer sourceRoot.Close()
 	if len(plan.Files) == 0 {
-		return &Result{DestPath: opts.DestBase, Warnings: plan.Warnings, VerifyMethod: plan.VerifyMethod}, nil
+		if err := plan.source.Check(); err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		reason := "no_matches"
+		if plan.InventoryFiles == 0 {
+			reason = "empty_card"
+		}
+		return &Result{DestPath: opts.DestBase, Warnings: plan.Warnings, VerifyMethod: plan.VerifyMethod, EmptyReason: reason, DryRun: opts.DryRun}, nil
 	}
 
 	if opts.DryRun {
@@ -445,6 +459,7 @@ func execute(ctx context.Context, plan *Plan, onProgress ProgressFunc, now func(
 			DestPath:     opts.DestBase,
 			Warnings:     plan.Warnings,
 			VerifyMethod: plan.VerifyMethod,
+			DryRun:       true,
 		}, nil
 	}
 
@@ -741,6 +756,9 @@ func copyToDir(ctx context.Context, dir *os.Root, dst string, src io.ReadSeeker,
 	partPath := dst + ".part"
 	df, err := dir.OpenFile(partPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%w: partial file already exists: %w", ErrDestinationConflict, err)
+		}
 		return err
 	}
 	defer func() {

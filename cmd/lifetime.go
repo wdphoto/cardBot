@@ -101,6 +101,12 @@ func withCommandDeadline(run func(*cobra.Command, []string) error, defaultTimeou
 		}
 		if timeout == 0 {
 			timeout = defaultTimeout
+			// Transfer duration is media-dependent; only preview has a default bound.
+			if cmd.Name() == "copy" && cmd.Parent() != nil && cmd.Parent().Name() == "card" {
+				if execute, _ := cmd.Flags().GetBool("execute"); execute {
+					timeout = 0
+				}
+			}
 		}
 		parent := cmd.Context()
 		if parent == nil {

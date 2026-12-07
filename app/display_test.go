@@ -62,7 +62,7 @@ func TestPrintCardInfo_HistoricalStatusAndGroupedCounts(t *testing.T) {
 		})
 	})
 	for _, want := range []string{
-		"Last recorded ingest: 2026-04-09T19:40:20-07:00 — Photos from ingest day",
+		"Last recorded ingest: 2026-04-09T19:40:20-07:00 — Photos selected as today (date not recorded)",
 		"Historical record only; current files may not be backed up.",
 		"Total:    11,653 photos, 0 videos", "Starred:  1,234", "   11,653   ",
 	} {

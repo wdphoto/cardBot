@@ -73,6 +73,7 @@ def main():
         assert run("card", "inspect", tmp, "--json", expected=5)["code"] == "precondition_failed"
         assert run("card", "inspect", card, "--timeout=1ns", "--json", expected=1)["code"] == "timeout"
         assert run("card", "copy", card, "--json", expected=2)["code"] == "usage"
+        assert run("card", "copy", card, "--preview", "--execute", "--json", expected=2)["code"] == "usage"
         plan = run("card", "copy", card, "-n", "--select", "videos", "--dest", dest, "--json")
         assert plan["totals"]["files_to_copy"] == 1 and plan["totals"]["bytes_required"] == len(before[media]), plan
         assert plan["files"][0]["action"] == "copy", plan
@@ -92,9 +93,28 @@ def main():
         assert effective["settings"]["naming"]["mode"] == "original" and effective["sources"]["naming.mode"] == "environment", effective
         assert json.loads(raw_settings)["naming"]["mode"] == "timestamp"
         assert config_path.read_bytes() == raw_settings and not dest.exists()
+
+        empty = run("card", "copy", card, "--execute", "--select", "photos", "--dest", dest, "--json")
+        assert empty["status"] == "empty" and empty["empty_reason"] == "no_matches" and empty["receipt_state"] == "not_written", empty
+        assert not dest.exists() and receipt.read_bytes() == before[receipt]
+        args = ("card", "copy", card, "--execute", "--select", "videos", "--dest", dest, "--verify-mode", "full", "--json")
+        copied = run(*args)
+        assert copied["status"] == "complete" and copied["files_copied"] == 1 and copied["receipt_state"] == "written", copied
+        output = Path(plan["files"][0]["destination_path"])
+        assert output.read_bytes() == before[media] and media.read_bytes() == before[media]
+        repeated = run(*args)
+        assert repeated["status"] == "complete" and repeated["files_copied"] == 0 and repeated["files_skipped"] == 1, repeated
+        inspect = run("card", "inspect", card, "--json")
+        assert inspect["receipt"]["entries"][0]["verification_method"] == "full", inspect
+        output.write_bytes(b"unrelated")
+        saved_receipt = receipt.read_bytes()
+        assert run(*args, expected=5)["code"] == "precondition_failed"
+        assert output.read_bytes() == b"unrelated" and receipt.read_bytes() == saved_receipt
+        assert config_path.read_bytes() == raw_settings and media.read_bytes() == before[media]
+        assert not list(dest.rglob("*.part"))
         assert not (home / ".cardbot").exists() and not (home / "Library" / "LaunchAgents").exists()
         assert not trace.exists(), "finite commands invoked a host helper"
-        print("Synthetic finite CLI QA passed (version/help, errors, settings, inspection, preview)")
+        print("Synthetic finite CLI QA passed (version/help, errors, settings, inspection, preview, execution)")
 
 
 if __name__ == "__main__":

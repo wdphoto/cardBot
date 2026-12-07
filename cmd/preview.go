@@ -43,20 +43,20 @@ type previewReport struct {
 	Warnings        []string      `json:"warnings"`
 }
 
-func newCardCopyCommand() *cobra.Command {
+func newCardCopyCommand(version string) *cobra.Command {
 	var mode string
-	var preview bool
+	var preview, execute bool
 	var selection cardcopy.Selection
 	c := &cobra.Command{
-		Use:   "copy PATH --preview",
-		Short: "Preview the exact copy plan without transferring files",
-		Long:  "Preview only. Resolve a read-only plan from the acquired card and effective settings. One-shot execution is not available yet.",
+		Use:   "copy PATH (--preview | --execute)",
+		Short: "Preview or execute the exact card copy plan",
+		Long:  "Resolve a plan from the acquired card and effective settings. Use --preview for read-only inspection or --execute to copy without prompts.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cardTargetArgs(cmd, args); err != nil {
 				return err
 			}
-			if !preview {
-				return invocationError(cmd, fmt.Errorf("one-shot copying is not available; use --preview to inspect a plan or the interactive session to copy"))
+			if preview == execute {
+				return invocationError(cmd, fmt.Errorf("choose exactly one of --preview or --execute"))
 			}
 			if err := validateIngestFlags(cmd); err != nil {
 				return err
@@ -70,17 +70,18 @@ func newCardCopyCommand() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCopyPreview(cmd, args[0], selection)
+			return runCardCopy(cmd, args[0], selection, preview, version)
 		},
 	}
 	c.Flags().BoolVarP(&preview, "preview", "n", false, "show the plan; do not copy or write history")
+	c.Flags().BoolVar(&execute, "execute", false, "copy files and record successful ingest without prompting")
 	c.Flags().StringVar(&mode, "select", "all", "selection: all, photos, videos, selects, today or yesterday")
 	addIngestFlags(c.Flags())
 	addJSONFlag(c)
 	return c
 }
 
-func runCopyPreview(cmd *cobra.Command, path string, selection cardcopy.Selection) error {
+func runCardCopy(cmd *cobra.Command, path string, selection cardcopy.Selection, preview bool, version string) error {
 	ctx := cmd.Context()
 	settings, err := effectiveSettings(cmd, true)
 	if err != nil {
@@ -101,29 +102,36 @@ func runCopyPreview(cmd *cobra.Command, path string, selection cardcopy.Selectio
 	opts := cardcopy.Options{
 		Source: card.Source, CardPath: card.Path, DestBase: dest,
 		BufferKB: cfg.Advanced.BufferSizeKB, NamingMode: cfg.Naming.Mode,
-		VerifyMode: cfg.Advanced.VerifyMode, DryRun: true,
+		VerifyMode: cfg.Advanced.VerifyMode, DryRun: preview,
 	}
 	if err := selection.ApplyTo(&opts, analysis); err != nil {
 		return invocationError(cmd, err)
 	}
-	// PlanCopy is read-only. Do not enter Execute or the interactive copy
-	// lifecycle (including the on-card receipt path) from this command.
+	// The read-only branch never reaches Execute or receipt publication.
+	// Real execution consumes this same plan, not a second scan.
 	plan, err := cardcopy.PlanCopy(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("planning ingest: %w", err)
 	}
-	r := summarizePreview(plan, selection)
-	r.Warnings = append(r.Warnings, settings.Warnings...)
-	r.Warnings = append(r.Warnings, analysis.Warnings...)
+	warnings := append(append([]string{}, settings.Warnings...), analysis.Warnings...)
+	if !preview {
+		return runCopyExecution(cmd, plan, card.Source, selection, version, warnings)
+	}
+	r := summarizePreview(plan, selection, warnings)
 	return renderResult(cmd, r, func(w io.Writer) error { return writePreview(w, r) })
 }
 
-func summarizePreview(plan *cardcopy.Plan, selection cardcopy.Selection) previewReport {
+// Report the same advisory observations in the same order in both modes.
+func copyWarnings(plan *cardcopy.Plan, observations []string) []string {
+	return append(append([]string{}, plan.Warnings...), observations...)
+}
+
+func summarizePreview(plan *cardcopy.Plan, selection cardcopy.Selection, observations []string) previewReport {
 	r := previewReport{
 		CardPath: plan.Options.CardPath, DestinationBase: plan.Options.DestBase,
 		Selection: string(selection.Mode()), SelectionDate: selection.Date(),
 		NamingMode: plan.Options.NamingMode, VerifyMode: plan.VerifyMethod,
-		Files: make([]previewFile, 0, len(plan.Files)), Warnings: append([]string{}, plan.Warnings...),
+		Files: make([]previewFile, 0, len(plan.Files)), Warnings: copyWarnings(plan, observations),
 		Totals: previewTotals{Files: len(plan.Files), TotalBytes: plan.TotalBytes, BytesRequired: plan.BytesRequired, BytesSkipped: plan.TotalBytes - plan.BytesRequired},
 	}
 	for _, f := range plan.Files {

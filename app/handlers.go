@@ -457,12 +457,11 @@ func (a *App) handleCopyCmd(card *detect.Card, mode string) {
 		a.printPrompt()
 		return
 	}
-	mode = string(selection.Mode())
 	a.mu.Lock()
 	phase := a.phase
 	invalid := a.cardInvalid
 	copiedAll := a.copiedModes["all"]
-	copiedMode := a.copiedModes[mode]
+	copiedMode := a.copiedModes[selection.CompletionKey()]
 	analyzeResult := a.lastResult
 	a.mu.Unlock()
 

@@ -52,11 +52,12 @@ type errorReport struct {
 // Keep effects of an explicitly mutating finite action separate from its
 // rendered result. A late interrupt or output failure cannot undo a save.
 type partialWork struct {
-	ConfigFilesSaved int    `json:"config_files_saved,omitempty"`
-	ConfigPath       string `json:"config_path,omitempty"`
-	DestinationPath  string `json:"destination_path,omitempty"`
-	NamingMode       string `json:"naming_mode,omitempty"`
-	VerifyMode       string `json:"verify_mode,omitempty"`
+	ConfigFilesSaved int         `json:"config_files_saved,omitempty"`
+	ConfigPath       string      `json:"config_path,omitempty"`
+	DestinationPath  string      `json:"destination_path,omitempty"`
+	NamingMode       string      `json:"naming_mode,omitempty"`
+	VerifyMode       string      `json:"verify_mode,omitempty"`
+	Copy             *copyReport `json:"copy,omitempty"`
 }
 
 type outcomeKey struct{}
@@ -205,6 +206,9 @@ func executeRoot(ctx context.Context, root *cobra.Command, args []string) int {
 			}
 			if r.Partial != nil && r.Partial.ConfigFilesSaved > 0 {
 				fmt.Fprintf(root.ErrOrStderr(), "Settings were saved at %s before the failure.\n", r.Partial.ConfigPath)
+			}
+			if r.Partial != nil && r.Partial.Copy != nil {
+				_ = writeCopyReport(root.ErrOrStderr(), *r.Partial.Copy)
 			}
 		}
 	}

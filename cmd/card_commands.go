@@ -28,12 +28,12 @@ func summarizeCard(card *detect.Card) cardSummary {
 	return cardSummary{Path: card.Path, Name: card.Name, Brand: card.Brand, TotalBytes: card.TotalBytes, UsedBytes: card.UsedBytes}
 }
 
-func newCardCommand(list func(context.Context) ([]*detect.Card, error)) *cobra.Command {
+func newCardCommand(list func(context.Context) ([]*detect.Card, error), version string) *cobra.Command {
 	if list == nil {
 		list = detect.ListCards
 	}
-	group := newCommandGroup("card", "Discover, inspect and preview camera-card ingest")
-	group.AddCommand(newCardListCommand(list), newCardInspectCommand(), newCardCopyCommand())
+	group := newCommandGroup("card", "Discover, inspect, preview and copy camera cards")
+	group.AddCommand(newCardListCommand(list), newCardInspectCommand(), newCardCopyCommand(version))
 	return group
 }
 

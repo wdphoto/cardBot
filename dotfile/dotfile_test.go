@@ -339,14 +339,14 @@ func TestFormatStatus(t *testing.T) {
 			Status{Copied: true, Entries: []CopyEntry{
 				{Mode: "today", Timestamp: time.Date(2026, 4, 9, 19, 40, 20, 0, time.FixedZone("PDT", -7*60*60))},
 			}},
-			"Last recorded ingest: 2026-04-09T19:40:20-07:00 — Photos from ingest day",
+			"Last recorded ingest: 2026-04-09T19:40:20-07:00 — Photos selected as today (date not recorded)",
 		},
 		{
 			"historical yesterday",
 			Status{Copied: true, Entries: []CopyEntry{
 				{Mode: "yesterday", Timestamp: time.Date(2026, 4, 9, 12, 0, 0, 0, time.UTC)},
 			}},
-			"Last recorded ingest: 2026-04-09T12:00:00Z — Photos from day before ingest",
+			"Last recorded ingest: 2026-04-09T12:00:00Z — Photos selected as yesterday (date not recorded)",
 		},
 		{
 			"invalid timestamp cannot broaden valid record",

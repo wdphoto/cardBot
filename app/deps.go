@@ -33,12 +33,12 @@ type cardAnalyzer interface {
 type detectorFactory func() cardDetector
 type analyzerFactory func(source *fsutil.Source) cardAnalyzer
 type copyRunner func(ctx context.Context, opts cardcopy.Options, onProgress cardcopy.ProgressFunc) (*cardcopy.Result, error)
-type dotfileWriter func(opts dotfile.WriteOptions) error
+type dotfileWriter func(ctx context.Context, opts dotfile.WriteOptions) error
 type updateChecker func(ctx context.Context, client *http.Client, apiBase, repo, current string) (update.CheckResult, error)
 
 var (
 	defaultDetectorFactory detectorFactory = func() cardDetector { return detect.NewDetector() }
 	defaultAnalyzerFactory analyzerFactory = func(source *fsutil.Source) cardAnalyzer { return analyze.NewForSource(source) }
 	defaultCopyRunner      copyRunner      = cardcopy.Run
-	defaultDotfileWriter   dotfileWriter   = dotfile.Write
+	defaultDotfileWriter   dotfileWriter   = dotfile.WriteContext
 )

@@ -83,9 +83,10 @@ cardbot config show
 cardbot card list
 cardbot card inspect "/Volumes/Your Card" --json
 cardbot card copy "/Volumes/Your Card" --preview --select photos --dest ~/Pictures/Job
+cardbot card copy "/Volumes/Your Card" --execute --select photos --dest ~/Pictures/Job --verify-mode full --json
 ```
 
-The finite card commands are read-only; `card copy` requires `--preview` (or `-n`) until one-shot execution is implemented. `config setup --dest ~/Pictures/Job --naming timestamp --yes` explicitly saves settings and exits without starting the watcher. See the [finite CLI reference](docs/cli-reference.md) for settings precedence, JSON schemas, exit codes and preview actions.
+The finite observations and previews are read-only. `card copy` requires an explicit `--preview` (or `-n`) or `--execute`; the latter transfers files without prompting and records a completed ingest when possible. It never overwrites media destinations or automatically ejects. Empty selections do not record an ingest; already-present files are accounted for using the selected verification policy. `config setup --dest ~/Pictures/Job --naming timestamp --yes` explicitly saves settings and exits without starting the watcher. See the [finite CLI reference](docs/cli-reference.md) for settings precedence, JSON schemas, exit codes and preview actions.
 
 For the legacy interactive analysis and copy-preview session (no media copies or `.cardbot` writes):
 
@@ -150,7 +151,7 @@ Resetting removes the saved settings file (not the login job). Confirm that deli
 | **0.0.8** | Card copy operations | Complete |
 | **0.0.10** | Release/copy correctness pass | Complete |
 | **0.0.11** | Ingest safety fixes and release hardening | Published alpha |
-| **0.0.12** | CLI foundations, local queries and copy previews | In development (unreleased) |
+| **0.0.12** | CLI foundations, local queries, previews and one-shot ingest | In development (unreleased) |
 | **0.1.0** | First public release target | Planned |
 | **Later** | Copyright check and injection | Planned |
 

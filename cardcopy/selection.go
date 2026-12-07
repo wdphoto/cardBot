@@ -50,6 +50,14 @@ func ResolveSelection(value string, at time.Time) (Selection, error) {
 func (s Selection) Mode() SelectionMode { return s.mode }
 func (s Selection) Date() string        { return s.date }
 
+// CompletionKey scopes relative-day session completion to the selected day.
+func (s Selection) CompletionKey() string {
+	if s.date != "" {
+		return string(s.mode) + ":" + s.date
+	}
+	return string(s.mode)
+}
+
 // ApplyTo uses the same DCIM-relative metadata for menu/finite planning. Only
 // an explicit all selection may produce a nil predicate. PlanCopy, not the
 // filter, resolves associated sidecars and stable whole-card timestamp names.

@@ -1,6 +1,6 @@
 # Finite command interface
 
-Running `cardbot` in a terminal still opens the interactive card reader. The commands here return a result and exit without starting that session. They do not need a login agent. Except for an explicitly requested configuration save, they do not write settings, logs, version metadata, destinations or media receipts, and need no network connection.
+Running `cardbot` in a terminal still opens the interactive card reader. The commands here return a result and exit without starting that session. They do not need a login agent. Only explicit `config setup` saves preferences, and only explicit `card copy --execute` transfers files and writes an ingest receipt. No finite command opens the interactive log, stamps settings version metadata or needs a network connection.
 
 ## Results and errors
 
@@ -17,7 +17,7 @@ A failed operation has no completed result on stdout. Its error is returned on s
 }
 ```
 
-`hint` is optional. `partial` is omitted unless the operation has already committed work before a failure. For `config setup`, it contains `config_files_saved` (one), `config_path`, `destination_path`, `naming_mode` and `verify_mode`, with the same meanings as the save result. A late interrupt or output failure does not undo an atomic settings save. Use `code` or the numeric process status, not the diagnostic wording, for control flow. The JSON selection also applies to usage errors when the option can be identified through flag parsing before the end-of-flags marker; `--json=false` selects text. An invalid JSON boolean such as `--json=maybe` is a plain usage error. If malformed flag syntax prevents the output intent from being identified, the error is plain; put `--json` first among the action's flags to retain JSON for later syntax errors. Output device failures (including a closed pipe) can prevent even a complete diagnostic from being written.
+`hint` is optional. `partial` is omitted before a mutating operation starts; it reports the outcome of committed settings work or attempted copy execution, including zero completed files. For `config setup`, it contains `config_files_saved` (one), `config_path`, `destination_path`, `naming_mode` and `verify_mode`, with the same meanings as the save result. For `card copy --execute`, `partial.copy` holds the same copy-report object described below whenever execution has started. A late interrupt or output failure does not undo an atomic settings save, destination publication or already-published receipt. Use `code` or the numeric process status, not the diagnostic wording, for control flow. The JSON selection also applies to usage errors when the option can be identified through flag parsing before the end-of-flags marker; `--json=false` selects text. An invalid JSON boolean such as `--json=maybe` is a plain usage error. If malformed flag syntax prevents the output intent from being identified, the error is plain; put `--json` first among the action's flags to retain JSON for later syntax errors. Output device failures (including a closed pipe) can prevent even a complete diagnostic from being written.
 
 | Exit | JSON code | Meaning |
 | ---: | --- | --- |
@@ -30,9 +30,9 @@ A failed operation has no completed result on stdout. Its error is returned on s
 | 130 | `interrupted` | SIGINT after cleanup |
 | 143 | `terminated` | SIGTERM after cleanup |
 
-The structured exit contract applies to finite commands with JSON support; the legacy session and maintenance adapters continue using their existing human diagnostics and status codes. `--timeout DURATION` bounds an operation; local queries/previews default to 30 seconds. Finite setup and the foreground watcher have no default deadline so humans can answer prompts at their own pace. Filesystem/kernel I/O can delay cooperative cancellation. The JSON success document is held until the operation has returned successfully.
+The structured exit contract applies to finite commands with JSON support; the legacy session and maintenance adapters continue using their existing human diagnostics and status codes. `--timeout DURATION` bounds an operation; local queries/previews default to 30 seconds. Finite setup, the foreground watcher and `card copy --execute` have no default deadline (interactive answers and media transfer sizes vary). Filesystem/kernel I/O can delay cooperative cancellation. The JSON success document is held until the operation has returned successfully.
 
-New machine fields may be added; existing field names, types and meanings are kept stable. Clients should ignore unknown fields. Incompatible changes require a documented contract change, not an unannounced change in meaning. A later copy operation that performs partial writes must add completed transfer counts on failure rather than presenting them as a successful ingest.
+New machine fields may be added; existing field names, types and meanings are kept stable. Clients should ignore unknown fields. Incompatible changes require a documented contract change, not an unannounced change in meaning. Copy failures report completed transfer counts rather than presenting partial work as a successful ingest.
 
 ## Version and capabilities
 
@@ -94,7 +94,7 @@ cardbot card inspect --json -- "-relative-card"
 
 - `card`: the same five fields as one `card list` entry, with an absolute path.
 - `media`: `file_count`, `total_bytes`, `photo_count`, `photo_bytes`, `video_count`, `video_bytes`, `starred_count` (integer counts and bytes); `dates` (newest first, each with `date`, `file_count`, `bytes`, `extensions`); `bodies` and `lenses` (deduplicated strings). These are recognized photo/video statistics, **not** the full transfer inventory; associated sidecars and other regular files may enter a copy plan.
-- `receipt`: `state` (`absent`, `readable`, `invalid`, `unavailable`), `has_recorded_ingest` (boolean), and `entries` (array of valid historical receipts using the existing `mode`, `timestamp`, `destination` and optional counts/verification/version fields). An unreadable or malformed receipt is advisory and may still contain readable historical entries. Neither a receipt nor the count of media proves that the current card is backed up.
+- `receipt`: `state` (`absent`, `readable`, `invalid`, `unavailable`), `has_recorded_ingest` (boolean), and `entries` (array of valid historical receipts using the existing `mode`, `timestamp`, `destination` and optional `selection_date`, counts/verification/version fields). An unreadable or malformed receipt is advisory and may still contain readable historical entries. Neither a receipt nor the count of media proves that the current card is backed up.
 - `warnings`: array of advisory strings. All inspect arrays are `[]` when empty; no configuration or receipt is initialized by the query.
 
 Use an explicit `--` before paths that begin with `-`; put flags before that marker. For the interactive positional form, `cardbot -- card` or `cardbot ./card` disambiguates a directory whose name is also a command. Unsupported runtime platforms return an explicit error, not an invented empty card list.
@@ -106,9 +106,9 @@ cardbot card copy "/Volumes/Card " --preview --select photos --dest ~/Pictures/J
 cardbot card copy "/Volumes/Card " -n --select selects --naming timestamp --verify-mode full --json
 ```
 
-`--preview` (or `-n`) is **required** in this development version. The finite action refuses an execution request. The legacy `--dry-run` remains a separate interactive preview session (explicit eject remains possible only there).
+Select exactly one of `--preview` (or `-n`) and `--execute`. Bare requests, both true, or both false fail before accessing card/settings; an explicit false value does not select a mode. The legacy `--dry-run` remains a separate interactive preview session (explicit eject remains possible only there).
 
-Selections are `all` (default, `a`), `photos` (`p`), `videos` (`v`), `selects` (`starred`, `s`), `today` (`t`), and `yesterday` (`y`). An unsupported selection is usage error 2, never all files. Dated selections choose photos using the local calendar day captured once at the start of the operation, not the time when planning completes. The result's `selection_date` is that `YYYY-MM-DD` (empty string for non-dated modes). Menu gating and filtering use the same date snapshot; dated completion/receipt semantics are separate future work. Empty valid selections succeed with an empty plan; this does not authorize an ingest receipt.
+Selections are `all` (default, `a`), `photos` (`p`), `videos` (`v`), `selects` (`starred`, `s`), `today` (`t`), and `yesterday` (`y`). An unsupported selection is usage error 2, never all files. Dated selections choose photos using the local calendar day captured once at the start of the operation, not the time when planning completes. The result's `selection_date` is that `YYYY-MM-DD` (empty string for non-dated modes). Menu gating, filtering and receipt completion use the same date snapshot. A completed relative-day menu choice is keyed by mode and date for this session. Empty valid selections succeed with an empty plan; this does not authorize an ingest receipt.
 
 The preview loads effective settings (refusing malformed/future configurations), acquires and analyzes the same card, and returns the real copy plan without executing it. The result contains:
 
@@ -117,4 +117,25 @@ The preview loads effective settings (refusing malformed/future configurations),
 - `totals`: `files`, `files_to_copy`, `files_to_skip`, `total_bytes`, `bytes_required`, `bytes_skipped`, all integers. These are planned counts, not completed work.
 - `warnings`: array of advisory strings. JSON always includes every planned file; human output caps detail at 200 and reports the number hidden. Both show actual actions and destinations, not just renamed filenames.
 
-Existing non-identical destination conflicts and source-containment failures fail planning; no overwrite control is provided. Preview is a read-only **snapshot**, not a reservation or guarantee of free space, future identity, writability or successful temporary-file publication. A future execution must revalidate. Full verification may read existing payloads but never writes them. No destination, settings, log, history, login or media mutation, eject or network lookup takes place during preview.
+Existing non-identical destination conflicts and source-containment failures fail planning; no overwrite control is provided. Preview is a read-only **snapshot**, not a reservation or guarantee of free space, future identity, writability or successful temporary-file publication. Execution must revalidate. Full verification may read existing payloads but never writes them. No destination, settings, log, history, login or media mutation, eject or network lookup takes place during preview.
+
+## Execute a finite ingest
+
+```sh
+cardbot card copy "/Volumes/Card " --execute --select photos --dest ~/Pictures/Job --verify-mode full --json
+```
+
+Explicit execution acquires and analyzes the card, builds the same plan as preview and executes that plan once using the existing per-file rooted transfer, verification and no-replace publication. It does not launch the reader or prompt, persist settings or open logs, contact the network, eject, delete or format media. Settings and destination options are the same as preview. There is no overwrite option. Use `--timeout` to bound the entire operation if needed. Human terminal stderr can show plain periodic progress; machine stderr stays available for one error document.
+
+The completed copy report includes:
+
+- `card_path`, `destination_base`, `selection`, `selection_date`, `naming_mode`, `verify_mode` as in preview.
+- `status`: `complete` for nonempty accounted success (including all-skipped), `empty` for a valid empty plan, or `incomplete` in partial failure reports. Empty plans include `empty_reason` (`empty_card` when DCIM has no regular files; `no_matches` otherwise). No destination or receipt is created for either empty outcome.
+- `files_planned`, `files_copied`, `files_skipped`, `bytes_copied`, `bytes_skipped`, `elapsed_ms` are integers. Counts reflect completed file publications and revalidated skips, not bytes in flight or estimated plan actions. `size` skips only establish matching size; `full` establishes byte identity at verification time.
+- `receipt_state`: `written`, `not_written` (empty or incomplete), or `warning` (nonempty transfer accounted for, but receipt could not be saved). `warnings` is an array, empty when none. A history warning is successful media execution (exit 0), not a guarantee of receipt persistence.
+
+An interrupted or failed execution retains completed destination files and cleans owned temporary files, with counts in the error's `partial.copy` report; it does not write a new successful receipt. No rollback or deletion of already-published files/receipts after a late failure. A subsequent invocation plans afresh, rechecking skips and conflicts. If a late signal or output failure occurs after successful completion, the partial report may still say `complete` and `written`.
+
+The existing v2 on-card receipt retains one latest entry per canonical mode, totals new files plus accepted skips, and records verification method. Relative-day operations add optional `selection_date` (captured date), while `timestamp` remains completion time. Older entries without dates are historical selections with unknown exact selection date, not evidence of current coverage; no read-time migration.
+
+Concurrent transfers use the existing no-replace guards; overlapping destination work can fail, not overwrite. Current Darwin/Linux writers serialize the receipt read/merge/publish transaction with a nonblocking advisory lock on the acquired card directory. A busy or unsupported lock, unknown receipt schema or read-only media produces a receipt warning instead of a stale write; retry after the other operation finishes. Older clients and external writers do not participate in this advisory lock. Different mode entries merge on successful writes; the latest successful receipt for a mode replaces its previous entry. Physical-card/filesystem-specific verification remains a separate release gate.

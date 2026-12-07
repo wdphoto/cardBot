@@ -24,6 +24,9 @@ type copyOutcome struct {
 	id            uint64
 	cardPath      string
 	mode          string
+	selection     cardcopy.Selection
+	ctx           context.Context
+	cancel        context.CancelFunc
 	destBase      string
 	result        *cardcopy.Result
 	err           error
@@ -32,10 +35,9 @@ type copyOutcome struct {
 }
 
 // copyFiltered runs one copy worker and sends its outcome to App.Run, which
-// handles completion and any receipt. The worker releases its child context
-// on success as well as failure.
+// handles completion and any receipt. The outcome transfers ownership of
+// the child context to the event loop through receipt publication.
 func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card *detect.Card, selection cardcopy.Selection, destBase string, analyzeResult *analyze.Result, copyID uint64) {
-	defer cancel()
 	mode := string(selection.Mode())
 	isDryRun := a.dryRun
 
@@ -44,10 +46,11 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 	// without touching the card: no permission probe, no source access.
 	if ctx.Err() != nil {
 		a.copyDone <- copyOutcome{
-			id:       copyID,
-			cardPath: card.Path,
-			mode:     mode,
-			err:      ctx.Err(),
+			id:        copyID,
+			cardPath:  card.Path,
+			mode:      mode,
+			selection: selection, ctx: ctx, cancel: cancel,
+			err: ctx.Err(),
 		}
 		return
 	}
@@ -58,7 +61,7 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 		NamingMode: a.cfg.Naming.Mode, VerifyMode: a.cfg.Advanced.VerifyMode,
 	}
 	if err := selection.ApplyTo(&opts, analyzeResult); err != nil {
-		a.copyDone <- copyOutcome{id: copyID, cardPath: card.Path, mode: mode, err: err}
+		a.copyDone <- copyOutcome{id: copyID, cardPath: card.Path, mode: mode, selection: selection, ctx: ctx, cancel: cancel, err: err}
 		return
 	}
 
@@ -128,9 +131,10 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 	}
 
 	a.copyDone <- copyOutcome{
-		id:            copyID,
-		cardPath:      card.Path,
-		mode:          mode,
+		id:        copyID,
+		cardPath:  card.Path,
+		mode:      mode,
+		selection: selection, ctx: ctx, cancel: cancel,
 		destBase:      destBase,
 		result:        result,
 		err:           copyErr,
@@ -143,6 +147,16 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 // event loop, which is the sole owner of copy lifecycle state. Outcomes whose
 // id does not match the active copy are stale and are ignored entirely.
 func (a *App) handleCopyDone(out copyOutcome) {
+	if out.cancel != nil {
+		defer out.cancel()
+	}
+	ctx := out.ctx
+	if ctx == nil {
+		ctx = a.ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	a.mu.Lock()
 	if out.id == 0 || out.id != a.copyID {
 		// Stale outcome from a previous copy session — ignore entirely.
@@ -169,6 +183,9 @@ func (a *App) handleCopyDone(out copyOutcome) {
 		copied = out.result.FilesCopied
 	}
 
+	if out.err == nil {
+		out.err = ctx.Err()
+	}
 	if !removed && sameCard && out.err == nil && card.Source != nil {
 		out.err = card.Source.Check()
 	}
@@ -203,7 +220,7 @@ func (a *App) handleCopyDone(out copyOutcome) {
 		a.printPrompt()
 	default:
 		if sameCard {
-			a.handleCopySuccess(card, out.mode, out.destBase, out.result, out.isDryRun, out.previewHidden)
+			a.handleCopySuccess(ctx, card, out.selection, out.destBase, out.result, out.isDryRun, out.previewHidden)
 			a.ui.Println()
 			a.drainInput()
 			a.printPrompt()
@@ -220,9 +237,10 @@ func (a *App) handleCopyDone(out copyOutcome) {
 	}
 }
 
-func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result *cardcopy.Result, isDryRun bool, previewHidden int) {
+func (a *App) handleCopySuccess(ctx context.Context, card *detect.Card, selection cardcopy.Selection, destBase string, result *cardcopy.Result, isDryRun bool, previewHidden int) {
 	if result == nil {
-		result = &cardcopy.Result{}
+		a.ui.Printf("%s Copy failed: no result returned.\n", a.TsPrefix())
+		return
 	}
 
 	elapsed := result.Elapsed.Round(time.Second)
@@ -253,19 +271,20 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 	// same outcome as a receipt write failure on the correct read-only card.
 	// The receipt counts files accounted for (new files + accepted skips),
 	// while the speed and "copied" totals below count new transfers only.
-	dotErr := a.writeDotfile(dotfile.WriteOptions{
-		Source:             card.Source,
-		CardPath:           card.Path,
-		Destination:        destBase,
-		Mode:               mode,
-		FilesCopied:        result.FilesCopied + result.FilesSkipped,
-		BytesCopied:        result.BytesCopied + result.BytesSkipped,
-		Verified:           true,
-		VerificationMethod: result.VerifyMethod,
-		CardbotVersion:     a.version,
-	})
-	if errors.Is(dotErr, fsutil.ErrSourceChanged) {
-		a.Printf("%s %v; %d files copied, no completion receipt recorded.\n", a.TsPrefix(), dotErr, result.FilesCopied)
+	completion, err := cardcopy.Complete(ctx, result, dotfile.WriteOptions{
+		Source: card.Source, CardPath: card.Path, Destination: destBase,
+		Mode: string(selection.Mode()), SelectionDate: selection.Date(), CardbotVersion: a.version,
+	}, a.writeDotfile)
+	if err != nil {
+		a.Printf("%s %v; %d files copied, no completion receipt recorded.\n", a.TsPrefix(), err, result.FilesCopied)
+		return
+	}
+	if completion.Empty {
+		message := "No files match the selection. No ingest recorded."
+		if result.EmptyReason == "empty_card" {
+			message = "DCIM has no files to ingest. No ingest recorded."
+		}
+		a.ui.CompleteLine("%s %s", a.ui.Timestamp(term.Ts()), message)
 		return
 	}
 
@@ -299,14 +318,14 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 		speed,
 		result.FilesSkipped)
 
-	if dotErr != nil {
-		a.ui.Printf("%s Warning: ingest completed, but could not save .cardbot on card: %v\n", a.TsPrefix(), dotErr)
-		a.logf("Dotfile write failed: %v", dotErr)
+	if completion.Warning != "" {
+		a.ui.Printf("%s Warning: ingest completed, but could not save .cardbot on card: %s\n", a.TsPrefix(), completion.Warning)
+		a.logf("Dotfile write failed: %s", completion.Warning)
 	} else {
 		a.logf("Dotfile written to %s", card.Path)
 	}
 
 	a.mu.Lock()
-	a.copiedModes[mode] = true
+	a.copiedModes[selection.CompletionKey()] = true
 	a.mu.Unlock()
 }
