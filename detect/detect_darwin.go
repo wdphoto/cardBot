@@ -67,7 +67,6 @@ import "C"
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -244,26 +243,14 @@ func (d *Detector) deferredScan() {
 // scanVolumes scans /Volumes for new memory cards. Returns true if any new card was found.
 func (d *Detector) scanVolumes() bool {
 	found := false
-	volumes, err := os.ReadDir("/Volumes")
-	if err != nil {
-		return false
-	}
-
-	for _, vol := range volumes {
-		if !vol.IsDir() {
-			continue
-		}
-		path := filepath.Join("/Volumes", vol.Name())
-
+	paths, _ := scanMountCards(context.Background(), darwinMountBase, false)
+	for _, path := range paths {
 		if d.stream.tracked(path) {
 			continue
 		}
-
-		if isMemoryCard(path) {
-			card := buildCard(path, vol.Name())
-			if card != nil && d.stream.observe(Event{Card: card}) {
-				found = true
-			}
+		card := buildCard(path, filepath.Base(path))
+		if card != nil && d.stream.observe(Event{Card: card}) {
+			found = true
 		}
 	}
 	return found
@@ -290,7 +277,7 @@ func diskAppearedCallback(disk C.DADiskRef, context unsafe.Pointer) {
 	path := C.GoString(cPath)
 	C.free(unsafe.Pointer(cPath))
 
-	if !isMemoryCard(path) {
+	if found, _ := probeMemoryCard(path); !found {
 		return
 	}
 

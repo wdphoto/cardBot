@@ -7,6 +7,10 @@
 - Reserve stdout for requested command results and render the session on stderr. Respect terminal capabilities, no-color settings and CI when styling and animating output.
 - Propagate command cancellation through setup, startup, daemon helpers and update; report SIGINT/SIGTERM as 130/143, support operation timeouts, and stop before publishing a cancelled update.
 - Add `--offline` and saved `advanced.check_updates`; dry-run no longer writes startup settings/log/version metadata or checks GitHub. Setup no longer synchronizes login jobs.
+- Add finite `version` and capability `help` commands, machine-readable results/errors and documented exit classes while preserving the legacy version text and daemon-status JSON schema.
+- Add `config show` with effective setting sources and standalone `config setup` with explicit save consent; preserve unrelated saved JSON. Validate one-run naming/verification choices and report normalized values accurately.
+- Add read-only `card list` and `card inspect` for a single observation, including media statistics and historical receipt status, without launching a watcher or querying hardware helpers.
+- Add `card copy --preview` using the actual read-only plan: full destination paths, selection dates, copy/skip reasons and required bytes. Show concrete actions in legacy dry-run; reject unknown selections and preserve stable names/sidecars. One-shot execution is not available yet.
 
 ## 0.0.11
 

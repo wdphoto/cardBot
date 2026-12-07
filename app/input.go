@@ -3,9 +3,9 @@ package app
 import (
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/wdphoto/cardBot/analyze"
+	"github.com/wdphoto/cardBot/cardcopy"
 )
 
 // inputAction is the parsed intent of a user command.
@@ -102,7 +102,11 @@ func modeDisplayName(mode string) string {
 // Empty means no objection from the scan or session history. In particular,
 // "all" doesn't require a positive media count: the planner also sees
 // regular files the media analyzer doesn't recognize.
-func copyBlockReason(mode string, invalid, copiedAll, copiedMode bool, result *analyze.Result) string {
+func copyBlockReason(selection cardcopy.Selection, invalid, copiedAll, copiedMode bool, result *analyze.Result) string {
+	mode := string(selection.Mode())
+	if mode == "" {
+		return "Invalid copy selection."
+	}
 	if invalid {
 		return "No media found on this card."
 	}
@@ -136,11 +140,11 @@ func copyBlockReason(mode string, invalid, copiedAll, copiedMode bool, result *a
 			return "No video files found on this card."
 		}
 	case "today":
-		if countPhotosForDate(result, time.Now().Format("2006-01-02")) == 0 {
+		if countPhotosForDate(result, selection.Date()) == 0 {
 			return "No photos from today found on this card."
 		}
 	case "yesterday":
-		if countPhotosForDate(result, time.Now().AddDate(0, 0, -1).Format("2006-01-02")) == 0 {
+		if countPhotosForDate(result, selection.Date()) == 0 {
 			return "No photos from yesterday found on this card."
 		}
 	}
@@ -164,11 +168,11 @@ func copyReadinessReason(phase appPhase) string {
 }
 
 // canCopy determines whether a copy command should run.
-func canCopy(mode string, phase appPhase, invalid, copiedAll, copiedMode bool, result *analyze.Result) (bool, string) {
+func canCopy(selection cardcopy.Selection, phase appPhase, invalid, copiedAll, copiedMode bool, result *analyze.Result) (bool, string) {
 	if phase != phaseReady {
 		return false, copyReadinessReason(phase)
 	}
-	if reason := copyBlockReason(mode, invalid, copiedAll, copiedMode, result); reason != "" {
+	if reason := copyBlockReason(selection, invalid, copiedAll, copiedMode, result); reason != "" {
 		return false, reason
 	}
 	return true, ""

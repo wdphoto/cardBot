@@ -34,8 +34,9 @@ type copyOutcome struct {
 // copyFiltered runs one copy worker and sends its outcome to App.Run, which
 // handles completion and any receipt. The worker releases its child context
 // on success as well as failure.
-func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card *detect.Card, mode, destBase string, analyzeResult *analyze.Result, copyID uint64) {
+func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card *detect.Card, selection cardcopy.Selection, destBase string, analyzeResult *analyze.Result, copyID uint64) {
 	defer cancel()
+	mode := string(selection.Mode())
 	isDryRun := a.dryRun
 
 	// If the copy was already cancelled before the worker ran (e.g. the card
@@ -48,6 +49,16 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 			mode:     mode,
 			err:      ctx.Err(),
 		}
+		return
+	}
+
+	opts := cardcopy.Options{
+		Source: card.Source, CardPath: card.Path, DestBase: destBase,
+		BufferKB: a.cfg.Advanced.BufferSizeKB, DryRun: isDryRun,
+		NamingMode: a.cfg.Naming.Mode, VerifyMode: a.cfg.Advanced.VerifyMode,
+	}
+	if err := selection.ApplyTo(&opts, analyzeResult); err != nil {
+		a.copyDone <- copyOutcome{id: copyID, cardPath: card.Path, mode: mode, err: err}
 		return
 	}
 
@@ -69,6 +80,9 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 	default:
 		modeLabel = mode + " files"
 	}
+	if selection.Date() != "" {
+		modeLabel += " (" + selection.Date() + ")"
+	}
 	if isDryRun {
 		a.ui.Printf("\n%s Dry-run: would copy %s to %s\n", a.TsPrefix(), modeLabel, a.cfg.Destination.Path)
 	} else {
@@ -77,71 +91,19 @@ func (a *App) copyFiltered(ctx context.Context, cancel context.CancelFunc, card 
 	}
 	a.logf("Copy %s starting: %s → %s", mode, card.Path, destBase)
 
-	// Translate the menu choice into a predicate over paths relative to DCIM,
-	// the same keys Analyze used for dates and ratings. A nil filter means
-	// “all”; cardcopy expands a selection to include matching sidecars.
-	var filter func(relPath, ext string) bool
-	switch mode {
-	case "photos":
-		filter = func(relPath, ext string) bool { return analyze.IsPhoto(ext) }
-	case "videos":
-		filter = func(relPath, ext string) bool { return analyze.IsVideo(ext) }
-	case "selects":
-		filter = func(relPath, ext string) bool {
-			return analyzeResult != nil && analyzeResult.FileRatings != nil && analyzeResult.FileRatings[relPath] > 0
-		}
-	case "today":
-		todayStr := time.Now().Format("2006-01-02")
-		filter = func(relPath, ext string) bool {
-			if !analyze.IsPhoto(ext) {
-				return false
-			}
-			return analyzeResult != nil && analyzeResult.FileDates != nil && analyzeResult.FileDates[relPath] == todayStr
-		}
-	case "yesterday":
-		yesterdayStr := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-		filter = func(relPath, ext string) bool {
-			if !analyze.IsPhoto(ext) {
-				return false
-			}
-			return analyzeResult != nil && analyzeResult.FileDates != nil && analyzeResult.FileDates[relPath] == yesterdayStr
-		}
-	}
-	var fileDates map[string]string
-	var fileDateTimes map[string]time.Time
-	if analyzeResult != nil {
-		fileDates = analyzeResult.FileDates
-		fileDateTimes = analyzeResult.FileDateTimes
-	}
-	opts := cardcopy.Options{
-		Source:        card.Source,
-		CardPath:      card.Path,
-		DestBase:      destBase,
-		BufferKB:      a.cfg.Advanced.BufferSizeKB,
-		DryRun:        isDryRun,
-		FileDates:     fileDates,
-		FileDateTimes: fileDateTimes,
-		Filter:        filter,
-		NamingMode:    a.cfg.Naming.Mode,
-		VerifyMode:    a.cfg.Advanced.VerifyMode,
-	}
-
 	lastUpdate := time.Now()
 	previewPrinted := 0
 	previewHidden := 0
 
 	result, copyErr := a.runCopy(ctx, opts, func(p cardcopy.Progress) {
 		if isDryRun {
-			if p.SourceFile == "" {
+			if p.Preview == nil {
 				return
 			}
 			a.printMu.Lock()
 			if previewPrinted < dryRunPreviewLimit {
-				if p.SourceFile != p.CurrentFile {
-					a.ui.Printf("  %s → %s\n", p.SourceFile, p.CurrentFile)
-				} else {
-					a.ui.Printf("  %s (unchanged)\n", p.SourceFile)
-				}
+				f := p.Preview
+				a.ui.Printf("  %s  %q → %q (%s)\n", f.Action, f.SourcePath, f.DestPath, fsutil.FormatBytes(f.Size))
 				previewPrinted++
 			} else {
 				previewHidden++
@@ -276,6 +238,9 @@ func (a *App) handleCopySuccess(card *detect.Card, mode, destBase string, result
 			a.ui.Timestamp(term.Ts()),
 			term.FormatCount(result.FilesCopied),
 			fsutil.FormatBytes(result.BytesCopied))
+		a.ui.Printf("%s %s files, %s would be skipped (%s verification)\n",
+			a.ui.Timestamp(term.Ts()), term.FormatCount(result.FilesSkipped),
+			fsutil.FormatBytes(result.BytesSkipped), result.VerifyMethod)
 		if previewHidden > 0 {
 			a.ui.Printf("%s ... +%s more files (preview capped at %s)\n", a.ui.Timestamp(term.Ts()), term.FormatCount(previewHidden), term.FormatCount(dryRunPreviewLimit))
 		}

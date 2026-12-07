@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/wdphoto/cardBot/analyze"
+	"github.com/wdphoto/cardBot/cardcopy"
 )
 
 func TestParseInputAction(t *testing.T) {
@@ -74,8 +75,9 @@ func TestModeDisplayName(t *testing.T) {
 func TestCopyBlockReason(t *testing.T) {
 	t.Parallel()
 
-	today := time.Now().Format("2006-01-02")
-	yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	at := time.Date(2025, 3, 2, 23, 59, 59, 0, time.Local)
+	today := at.Format("2006-01-02")
+	yesterday := at.AddDate(0, 0, -1).Format("2006-01-02")
 
 	tests := []struct {
 		name       string
@@ -144,7 +146,11 @@ func TestCopyBlockReason(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := copyBlockReason(tt.mode, tt.invalid, tt.copiedAll, tt.copiedMode, tt.result)
+			selection, err := cardcopy.ResolveSelection(tt.mode, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := copyBlockReason(selection, tt.invalid, tt.copiedAll, tt.copiedMode, tt.result)
 			if (got == "") != tt.wantEmpty {
 				t.Errorf("copyBlockReason() = %q, wantEmpty = %v", got, tt.wantEmpty)
 			}
@@ -213,7 +219,11 @@ func TestCanCopy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ok, reason := canCopy(tt.mode, tt.phase, tt.invalid, tt.copiedAll, tt.copiedMode, tt.result)
+			selection, err := cardcopy.ResolveSelection(tt.mode, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ok, reason := canCopy(selection, tt.phase, tt.invalid, tt.copiedAll, tt.copiedMode, tt.result)
 			if ok != tt.wantOK {
 				t.Fatalf("canCopy ok = %v, want %v", ok, tt.wantOK)
 			}

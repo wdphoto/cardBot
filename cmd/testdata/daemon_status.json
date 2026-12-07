@@ -1,0 +1,25 @@
+{
+  "version": "test",
+  "pid": 123,
+  "daemon": {
+    "enabled": false,
+    "start_at_login": false,
+    "terminal_app": "",
+    "working_directory": "",
+    "launch_args": [],
+    "debug": false
+  },
+  "single_instance_guard": {
+    "enabled": false,
+    "process_name": "",
+    "has_other_process": false
+  },
+  "daemon_instance": {
+    "running": false
+  },
+  "launch_agent": {
+    "supported": false,
+    "installed": false,
+    "loaded": false
+  }
+}

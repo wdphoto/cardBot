@@ -9,7 +9,7 @@ import (
 )
 
 func invocationError(cmd *cobra.Command, err error) error {
-	return usageError(fmt.Errorf("%w\nSee '%s --help'", err, cmd.CommandPath()))
+	return commandError{code: 2, err: err, hint: fmt.Sprintf("See '%s --help'", cmd.CommandPath())}
 }
 
 // Validate after parsing flags but before any RunE side effects. Use the
@@ -53,8 +53,8 @@ func validateRootInvocation(cmd *cobra.Command, args []string, opts *interactive
 	if opts.Yes && !opts.Reset {
 		return invalid("--yes requires --reset")
 	}
-	if cmd.Flags().Changed("dest") && strings.TrimSpace(opts.Dest) == "" {
-		return invalid("--dest requires a non-empty destination path")
+	if err := validateIngestFlags(cmd); err != nil {
+		return err
 	}
 
 	hasEncoded := cmd.Flags().Changed("target-path-b64")
@@ -64,7 +64,7 @@ func validateRootInvocation(cmd *cobra.Command, args []string, opts *interactive
 	if (opts.Daemon || opts.Reset || opts.Version) && (len(args) > 0 || hasEncoded) {
 		return invalid("%s does not accept a card target", modes[0])
 	}
-	if (opts.Reset || opts.Version) && (cmd.Flags().Changed("dest") || opts.Verbose) {
+	if (opts.Reset || opts.Version) && (ingestFlagsChanged(cmd.Flags()) || opts.Verbose) {
 		return invalid("%s does not accept session options", modes[0])
 	}
 

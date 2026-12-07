@@ -21,7 +21,7 @@ func WalkDCIM(ctx context.Context, root *os.Root, visit func(path, rel string, i
 		return err // preserve a missing DCIM for the app's target retry
 	}
 	if !dir.IsDir() {
-		return fmt.Errorf("DCIM is not a directory: %s", root.Name())
+		return fmt.Errorf("%w: DCIM is not a directory: %s", ErrInvalidSource, root.Name())
 	}
 	return fs.WalkDir(root.FS(), dcim, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {

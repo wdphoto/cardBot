@@ -3,7 +3,6 @@ package cmd
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -20,7 +19,6 @@ import (
 )
 
 type daemonStatusOptions struct {
-	JSON           bool
 	RecentLaunches int
 }
 
@@ -74,29 +72,6 @@ type daemonStatusLAReport struct {
 	Error     string `json:"error,omitempty"`
 }
 
-func runDaemonStatus(ctx context.Context, opts daemonStatusOptions, version string, out, errOut io.Writer) int {
-	report := collectDaemonStatusReport(ctx, opts, version)
-	if ctx.Err() != nil {
-		return 1
-	}
-	return writeDaemonStatus(opts, report, out, errOut)
-}
-
-func writeDaemonStatus(opts daemonStatusOptions, report daemonStatusReport, out, errOut io.Writer) int {
-	if opts.JSON {
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(report); err != nil {
-			fmt.Fprintf(errOut, "Error: could not encode daemon status JSON: %v\n", err)
-			return 1
-		}
-		return 0
-	}
-
-	fprintDaemonStatusReport(out, report)
-	return 0
-}
-
 func collectDaemonStatusReport(ctx context.Context, opts daemonStatusOptions, version string) daemonStatusReport {
 	return collectDaemonStatusReportWith(ctx, opts, version,
 		func(name string, pid int) (bool, error) { return instance.HasOtherProcess(ctx, name, pid) },
@@ -136,7 +111,7 @@ func collectDaemonStatusReportWith(ctx context.Context, opts daemonStatusOptions
 	}
 
 	// Runtime behavior honors CARDBOT_* env overrides, so status should too.
-	config.ApplyEnvOverrides(cfg)
+	report.ConfigWarnings = append(report.ConfigWarnings, applyConfigOverrides(cfg, nil, nil)...)
 
 	launchArgs := cfg.Daemon.LaunchArgs
 	if launchArgs == nil {

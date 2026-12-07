@@ -72,14 +72,24 @@ func configureLifetime(root *cobra.Command) {
 	}
 	root.RunE = withCommandDeadline(root.RunE, 0)
 	for _, child := range root.Commands() {
-		if child.RunE == nil {
-			continue
-		}
-		timeout := localOperationTimeout
-		if child.Name() == "self-update" {
-			timeout = selfUpdateTimeout
-		}
-		child.RunE = withCommandDeadline(child.RunE, timeout)
+		configureChildLifetime(child)
+	}
+}
+
+func configureChildLifetime(cmd *cobra.Command) {
+	timeout := localOperationTimeout
+	if cmd.Name() == "self-update" {
+		timeout = selfUpdateTimeout
+	} else if cmd.Name() == "setup" && cmd.Parent().Name() == "config" {
+		// A human must have time to answer setup prompts. An explicit
+		// --timeout still bounds this operation.
+		timeout = 0
+	}
+	if cmd.RunE != nil {
+		cmd.RunE = withCommandDeadline(cmd.RunE, timeout)
+	}
+	for _, child := range cmd.Commands() {
+		configureChildLifetime(child)
 	}
 }
 

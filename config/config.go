@@ -133,34 +133,31 @@ func Load(path string) (*Config, []string, error) {
 // the configuration must refuse automatic writes for malformed or unsupported
 // files so future-schema or recoverable user data is not replaced by defaults.
 func LoadWithStatus(path string) (*Config, []string, LoadStatus, error) {
+	observation, err := Observe(path)
+	return observation.Config, observation.Warnings, observation.Status, err
+}
+
+func decodeSettings(data []byte) (*Config, []string, LoadStatus) {
 	cfg := Defaults()
 	var warnings []string
 
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return cfg, nil, LoadMissing, nil
-		}
-		return cfg, nil, "", fmt.Errorf("reading config: %w", err)
-	}
-
 	// Probe the schema before decoding settings. A caller may use defaults to
 	// display a warning, but a usable Config alone is not permission to save it.
-	var probe struct {
+	var probe *struct {
 		Schema string `json:"$schema"`
 	}
-	if err := json.Unmarshal(data, &probe); err != nil {
-		return cfg, []string{"config file is malformed JSON, using defaults without overwriting it"}, LoadMalformed, nil
+	if err := json.Unmarshal(data, &probe); err != nil || probe == nil {
+		return cfg, []string{"config file is not a valid JSON settings object, using defaults without overwriting it"}, LoadMalformed
 	}
 	if probe.Schema != "" && probe.Schema != schemaVersion {
 		warnings = append(warnings, fmt.Sprintf("unknown config schema %q, using defaults", probe.Schema))
-		return cfg, warnings, LoadUnsupported, nil
+		return cfg, warnings, LoadUnsupported
 	}
 
 	// Unmarshal into config (merges over defaults since cfg already has them).
 	if err := json.Unmarshal(data, cfg); err != nil {
 		warnings = append(warnings, "config file could not be parsed, using defaults")
-		return Defaults(), warnings, LoadMalformed, nil
+		return Defaults(), warnings, LoadMalformed
 	}
 
 	// Validate and clamp.
@@ -179,15 +176,23 @@ func LoadWithStatus(path string) (*Config, []string, LoadStatus, error) {
 		cfg.Advanced.ExifWorkers = 16
 	}
 
-	normalizedNaming := NormalizeNamingMode(cfg.Naming.Mode)
+	normalizedNaming, validNaming := ParseNamingMode(cfg.Naming.Mode)
 	if cfg.Naming.Mode != "" && normalizedNaming != cfg.Naming.Mode {
-		warnings = append(warnings, fmt.Sprintf("naming.mode %q is invalid, using %q", cfg.Naming.Mode, NamingOriginal))
+		reason := "normalized"
+		if !validNaming {
+			reason = "is invalid"
+		}
+		warnings = append(warnings, fmt.Sprintf("naming.mode %q %s, using %q", cfg.Naming.Mode, reason, normalizedNaming))
 	}
 	cfg.Naming.Mode = normalizedNaming
 
-	normalizedVerify := NormalizeVerifyMode(cfg.Advanced.VerifyMode)
+	normalizedVerify, validVerify := ParseVerifyMode(cfg.Advanced.VerifyMode)
 	if cfg.Advanced.VerifyMode != "" && normalizedVerify != cfg.Advanced.VerifyMode {
-		warnings = append(warnings, fmt.Sprintf("advanced.verify_mode %q is invalid, using %q", cfg.Advanced.VerifyMode, VerifySize))
+		reason := "normalized"
+		if !validVerify {
+			reason = "is invalid"
+		}
+		warnings = append(warnings, fmt.Sprintf("advanced.verify_mode %q %s, using %q", cfg.Advanced.VerifyMode, reason, normalizedVerify))
 	}
 	cfg.Advanced.VerifyMode = normalizedVerify
 
@@ -200,7 +205,7 @@ func LoadWithStatus(path string) (*Config, []string, LoadStatus, error) {
 		cfg.Daemon.TerminalApp = "Terminal"
 	}
 
-	return cfg, warnings, LoadValid, nil
+	return cfg, warnings, LoadValid
 }
 
 // Save writes cfg to path, creating parent directories as needed.
@@ -262,6 +267,10 @@ func RecordVersion(path, version string) error {
 }
 
 func writeConfig(path string, data []byte) error {
+	return writeConfigChecked(path, data, nil)
+}
+
+func writeConfigChecked(path string, data []byte, beforePublish func() error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("creating config directory: %w", err)
@@ -289,6 +298,11 @@ func writeConfig(path string, data []byte) error {
 	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("closing temporary config: %w", err)
+	}
+	if beforePublish != nil {
+		if err := beforePublish(); err != nil {
+			return err
+		}
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
 		return fmt.Errorf("replacing config: %w", err)
@@ -332,30 +346,42 @@ func ContractPath(path string) string {
 	return path
 }
 
-// NormalizeNamingMode returns a supported naming mode, defaulting to original.
-func NormalizeNamingMode(mode string) string {
+// ParseNamingMode accepts explicit supported choices without silently
+// falling back to another naming rule.
+func ParseNamingMode(mode string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case NamingTimestamp:
-		return NamingTimestamp
-	case NamingOriginal, "":
-		return NamingOriginal
+		return NamingTimestamp, true
+	case NamingOriginal:
+		return NamingOriginal, true
 	default:
-		return NamingOriginal
+		return NamingOriginal, false
 	}
 }
 
-// NormalizeVerifyMode returns a supported verify mode, defaulting to size.
-// The aliases "sha256" and "checksum" select full byte comparison in
-// cardcopy, not a stored digest.
-func NormalizeVerifyMode(mode string) string {
+// NormalizeNamingMode is the tolerant saved/legacy settings policy.
+func NormalizeNamingMode(mode string) string {
+	normalized, _ := ParseNamingMode(mode)
+	return normalized
+}
+
+// ParseVerifyMode accepts size/full and the historical full-comparison aliases.
+// The aliases "sha256" and "checksum" do not select a stored digest.
+func ParseVerifyMode(mode string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case VerifyFull, "sha256", "checksum":
-		return VerifyFull
-	case VerifySize, "":
-		return VerifySize
+		return VerifyFull, true
+	case VerifySize:
+		return VerifySize, true
 	default:
-		return VerifySize
+		return VerifySize, false
 	}
+}
+
+// NormalizeVerifyMode is the tolerant saved/legacy settings policy.
+func NormalizeVerifyMode(mode string) string {
+	normalized, _ := ParseVerifyMode(mode)
+	return normalized
 }
 
 // ApplyEnvOverrides reads CARDBOT_ environment variables and applies them

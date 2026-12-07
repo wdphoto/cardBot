@@ -30,10 +30,14 @@ func TestDaemonDebugUsesCommandWriters(t *testing.T) {
 }
 
 func TestDaemonStatusJSONHasNoDiagnosticChrome(t *testing.T) {
-	var out, errs bytes.Buffer
-	report := daemonStatusReport{Version: "test", PID: 123}
-	if code := writeDaemonStatus(daemonStatusOptions{JSON: true}, report, &out, &errs); code != 0 || errs.Len() != 0 {
-		t.Fatalf("code=%d stderr=%q", code, errs.String())
+	var out bytes.Buffer
+	report := daemonStatusReport{Version: "test", PID: 123, Daemon: daemonStatusDaemonReport{LaunchArgs: []string{}}}
+	if err := writeJSON(&out, report); err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile("testdata/daemon_status.json")
+	if err != nil || !bytes.Equal(out.Bytes(), fixture) {
+		t.Fatalf("daemon status schema changed: %v\n%s", err, out.String())
 	}
 	var got daemonStatusReport
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Version != report.Version || got.PID != report.PID {

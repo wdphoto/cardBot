@@ -83,14 +83,58 @@ func ReadSource(source *fsutil.Source) Status {
 	return parseStatus(data)
 }
 
+// HistoryObservation distinguishes an absent receipt from one we could not
+// read or validate. Valid historical entries are retained even if another
+// entry is malformed; this is not a check of current backup coverage.
+type HistoryObservation struct {
+	State   string
+	Status  Status
+	Warning string
+}
+
+func ObserveSource(source *fsutil.Source) HistoryObservation {
+	unavailable := func(err error) HistoryObservation {
+		return HistoryObservation{State: "unavailable", Warning: fmt.Sprintf("could not read ingest receipt: %v", err)}
+	}
+	root, err := source.Open()
+	if err != nil {
+		return unavailable(err)
+	}
+	defer root.Close()
+	info, err := root.Lstat(fileName)
+	if os.IsNotExist(err) {
+		return HistoryObservation{State: "absent"}
+	}
+	if err != nil {
+		return unavailable(err)
+	}
+	if !info.Mode().IsRegular() {
+		return unavailable(fmt.Errorf("%s is not a regular file", fileName))
+	}
+	data, err := root.ReadFile(fileName)
+	if err != nil {
+		return unavailable(err)
+	}
+	status, err := parseStatusChecked(data)
+	if err != nil {
+		return HistoryObservation{State: "invalid", Status: status, Warning: fmt.Sprintf("invalid ingest receipt: %v", err)}
+	}
+	return HistoryObservation{State: "readable", Status: status}
+}
+
 // parseStatus migrates history in memory only; parsing never writes to the card.
 func parseStatus(data []byte) Status {
+	status, _ := parseStatusChecked(data)
+	return status
+}
+
+func parseStatusChecked(data []byte) (Status, error) {
 	// Try reading schema type first
 	var probe struct {
 		Schema string `json:"$schema"`
 	}
 	if err := json.Unmarshal(data, &probe); err != nil {
-		return Status{}
+		return Status{}, err
 	}
 
 	status := Status{}
@@ -98,11 +142,11 @@ func parseStatus(data []byte) Status {
 	if probe.Schema == schemaV1 {
 		var v1 dotfileSchemaV1
 		if err := json.Unmarshal(data, &v1); err != nil {
-			return Status{}
+			return Status{}, err
 		}
 		t, err := time.Parse(time.RFC3339, v1.LastCopied)
 		if err != nil {
-			return Status{}
+			return Status{}, err
 		}
 		status.Copied = true
 		status.Entries = []CopyEntry{{
@@ -115,28 +159,32 @@ func parseStatus(data []byte) Status {
 			Verified:       v1.Verified,
 			CardbotVersion: v1.CardbotVersion,
 		}}
-		return status
+		return status, nil
 	}
 
 	if probe.Schema == schemaV2 {
 		var v2 dotfileSchemaV2
 		if err := json.Unmarshal(data, &v2); err != nil {
-			return Status{}
+			return Status{}, err
 		}
+		invalid := 0
 		for i := range v2.Copies {
 			t, err := time.Parse(time.RFC3339, v2.Copies[i].RawTimestamp)
 			if err != nil {
-				continue // skip invalid timestamps but try to parse others
+				invalid++
+				continue // retain other readable entries
 			}
 			v2.Copies[i].Timestamp = t
 			status.Copied = true
 		}
 		status.Entries = v2.Copies
-		return status
+		if invalid > 0 {
+			return status, fmt.Errorf("%d entries have invalid timestamps", invalid)
+		}
+		return status, nil
 	}
 
-	// Unknown schema version
-	return Status{}
+	return Status{}, fmt.Errorf("unknown receipt schema %q", probe.Schema)
 }
 
 // WriteOptions configures what gets written to the dotfile.

@@ -5,7 +5,19 @@ package detect
 import (
 	"context"
 	"fmt"
+
+	"github.com/wdphoto/cardBot/fsutil"
 )
+
+// ListCards and ObserveSource report the same unsupported runtime policy as
+// the detector; an empty result would wrongly imply a successful observation.
+func ListCards(context.Context) ([]*Card, error) {
+	return nil, fmt.Errorf("memory card detection not supported on this platform")
+}
+
+func ObserveSource(context.Context, *fsutil.Source) (*Card, error) {
+	return nil, fmt.Errorf("memory card observation not supported on this platform")
+}
 
 // Detector monitors for memory card insertion/removal.
 type Detector struct {

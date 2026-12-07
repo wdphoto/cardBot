@@ -573,8 +573,12 @@ func TestCopyLifecycle_PreCancelledWorkerDoesNotAccessCard(t *testing.T) {
 	a.dryRun = false
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	selection, err := cardcopy.ResolveSelection("all", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	output := captureAppOutput(t, a, func() {
-		a.copyFiltered(ctx, cancel, card, "all", a.cfg.Destination.Path, a.lastResult, 1)
+		a.copyFiltered(ctx, cancel, card, selection, a.cfg.Destination.Path, a.lastResult, 1)
 	})
 	if output != "" {
 		t.Fatalf("cancelled worker emitted startup/probe output: %q", output)

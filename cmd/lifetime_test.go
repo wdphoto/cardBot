@@ -42,7 +42,7 @@ func TestSignalsClassifiedAfterHandlerCleanup(t *testing.T) {
 			root.SetArgs([]string{})
 			root.SetErr(&errs)
 			done := make(chan int, 1)
-			go func() { done <- executeRoot(ctx, root) }()
+			go func() { done <- executeRoot(ctx, root, nil) }()
 			select {
 			case <-started:
 			case <-time.After(time.Second):
@@ -81,7 +81,7 @@ func TestCommandTimeoutCancelsSessionAndReportsFailure(t *testing.T) {
 	root.SetArgs([]string{"--timeout", "10ms"})
 	root.SetOut(io.Discard)
 	root.SetErr(&errs)
-	if code := executeRoot(context.Background(), root); code != 1 || !strings.Contains(errs.String(), "timed out") {
+	if code := executeRoot(context.Background(), root, []string{"--timeout", "10ms"}); code != 1 || !strings.Contains(errs.String(), "timed out") {
 		t.Fatalf("timeout code=%d stderr=%q", code, errs.String())
 	}
 	root = NewRootCommand(BuildInfo{})

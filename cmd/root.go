@@ -4,7 +4,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -42,59 +41,11 @@ type interactiveOptions struct {
 	TargetPath    string
 }
 
-// Execute prints a returned error once. Handlers that already printed a
-// diagnostic use silentExit to carry just their exit code back to main.
-type commandError struct {
-	code   int
-	err    error
-	silent bool
-}
-
-func (e commandError) Error() string {
-	if e.err == nil {
-		return ""
-	}
-	return e.err.Error()
-}
-
-func (e commandError) Unwrap() error {
-	return e.err
-}
-
-func usageError(err error) error {
-	return commandError{code: 2, err: err}
-}
-
-func silentExit(code int) error {
-	return commandError{code: code, silent: true}
-}
-
 // Execute builds and runs the cardbot command tree, returning a process exit code.
 func Execute(info BuildInfo) int {
 	ctx, stop := notifySignals(context.Background())
 	defer stop()
-	return executeRoot(ctx, NewRootCommand(info))
-}
-
-func executeRoot(ctx context.Context, root *cobra.Command) int {
-	err := root.ExecuteContext(ctx)
-	var interruption interrupted
-	if errors.As(context.Cause(ctx), &interruption) {
-		fmt.Fprintln(root.ErrOrStderr(), interruption)
-		return interruption.exitCode()
-	}
-	if err != nil {
-		var cmdErr commandError
-		if errors.As(err, &cmdErr) {
-			if !cmdErr.silent && cmdErr.err != nil {
-				fmt.Fprintln(root.ErrOrStderr(), cmdErr.err)
-			}
-			return cmdErr.code
-		}
-		fmt.Fprintln(root.ErrOrStderr(), err)
-		return 1
-	}
-	return 0
+	return executeRoot(ctx, NewRootCommand(info), os.Args[1:])
 }
 
 // NewRootCommand creates a fresh Cobra command tree.
@@ -117,8 +68,7 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.Version {
-				printVersion(cmd.OutOrStdout(), info)
-				return nil
+				return printVersion(cmd.OutOrStdout(), info)
 			}
 			if opts.Reset {
 				return runReset(cmd.Context(), cmd.OutOrStdout())
@@ -146,6 +96,8 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	flags.BoolVar(&opts.Version, "version", false, "print version and exit")
 	flags.BoolVar(&opts.Verbose, "verbose", false, "verbose startup output")
 	flags.StringVar(&opts.Dest, "dest", "", "destination path for copied cards")
+	flags.String("naming", "", "file naming: original or timestamp (this run)")
+	flags.String("verify-mode", "", "verification: size or full (this run)")
 	flags.BoolVar(&opts.DryRun, "dry-run", false, "scan cards but do not copy files")
 	flags.BoolVar(&opts.Reset, "reset", false, "clear saved config and exit (requires --yes)")
 	flags.BoolVarP(&opts.Yes, "yes", "y", false, "confirm deletion of saved settings with --reset")
@@ -162,6 +114,11 @@ func newRootCommand(info BuildInfo, runtime rootRuntime) *cobra.Command {
 	root.AddCommand(newUninstallDaemonCommand())
 	root.AddCommand(newDaemonStatusCommand(info))
 	root.AddCommand(newDaemonDebugCommand())
+	root.AddCommand(newVersionCommand(info))
+	root.AddCommand(newConfigCommand(runtime))
+	root.AddCommand(newCardCommand(runtime.listCards))
+	root.SetHelpCommand(newHelpCommand())
+	root.InitDefaultHelpCmd()
 	configureLifetime(root)
 
 	return root
@@ -180,10 +137,16 @@ func newCommandViper() *viper.Viper {
 }
 
 func bindRootFlags(v *viper.Viper, flags *pflag.FlagSet) {
-	// Of root flags, only --dest participates in applyConfigOverrides;
-	// dry-run/setup/daemon are consumed via opts.*. Keep their Viper keys unread
-	// so AutomaticEnv cannot activate behavior through this function.
-	_ = v.BindPFlag("destination", flags.Lookup("dest"))
+	// Bind only settings values, never operational modes such as reset or
+	// daemon. The executing command supplies its own local flag definitions.
+	if flags == nil {
+		return
+	}
+	for _, binding := range []struct{ key, flag string }{{"destination", "dest"}, {"naming", "naming"}, {"verify-mode", "verify-mode"}} {
+		if flag := flags.Lookup(binding.flag); flag != nil {
+			_ = v.BindPFlag(binding.key, flag)
+		}
+	}
 }
 
 func newSelfUpdateCommand(info BuildInfo) *cobra.Command {
@@ -248,13 +211,16 @@ func newDaemonStatusCommand(info BuildInfo) *cobra.Command {
 			if opts.RecentLaunches < 0 {
 				return invocationError(cmd, fmt.Errorf("--recent-launches must be >= 0"))
 			}
-			if code := runDaemonStatus(cmd.Context(), opts, info.Version, cmd.OutOrStdout(), cmd.ErrOrStderr()); code != 0 {
-				return silentExit(code)
-			}
-			return nil
+			report := collectDaemonStatusReport(cmd.Context(), opts, info.Version)
+			return renderResult(cmd, report, func(w io.Writer) error {
+				var text strings.Builder
+				fprintDaemonStatusReport(&text, report)
+				_, err := io.WriteString(w, text.String())
+				return err
+			})
 		},
 	}
-	c.Flags().BoolVar(&opts.JSON, "json", false, "output daemon status as JSON")
+	addJSONFlag(c)
 	c.Flags().IntVar(&opts.RecentLaunches, "recent-launches", 0, "include last N launcher exec log lines")
 	return c
 }
@@ -287,41 +253,18 @@ func noArgs(name string) cobra.PositionalArgs {
 	}
 }
 
-func applyConfigOverrides(cfg *config.Config, v *viper.Viper, flags *pflag.FlagSet) {
-	if cfg == nil {
-		return
-	}
-
-	if v != nil {
-		if v.IsSet("destination") {
-			cfg.Destination.Path = v.GetString("destination")
-		}
-		if v.IsSet("naming") {
-			cfg.Naming.Mode = config.NormalizeNamingMode(v.GetString("naming"))
-		}
-		if v.IsSet("log-file") {
-			cfg.Advanced.LogFile = v.GetString("log-file")
-		}
-		if v.IsSet("verify-mode") {
-			cfg.Advanced.VerifyMode = config.NormalizeVerifyMode(v.GetString("verify-mode"))
-		}
-		return
-	}
-
-	config.ApplyEnvOverrides(cfg)
-
-	if flags != nil && flags.Changed("dest") {
-		dest, _ := flags.GetString("dest")
-		cfg.Destination.Path = dest
-	}
+func applyConfigOverrides(cfg *config.Config, v *viper.Viper, flags *pflag.FlagSet) []string {
+	warnings, _ := applySettingsOverrides(cfg, v, flags, nil, false)
+	return warnings
 }
 
-func printVersion(out io.Writer, info BuildInfo) {
+func printVersion(out io.Writer, info BuildInfo) error {
 	if info.Commit == "none" && info.Date == "unknown" {
-		fmt.Fprintf(out, "cardbot %s\n", info.Version)
-		return
+		_, err := fmt.Fprintf(out, "cardbot %s\n", info.Version)
+		return err
 	}
-	fmt.Fprintf(out, "cardbot %s (commit: %s, built: %s)\n", info.Version, info.Commit, info.Date)
+	_, err := fmt.Fprintf(out, "cardbot %s (commit: %s, built: %s)\n", info.Version, info.Commit, info.Date)
+	return err
 }
 
 func runReset(ctx context.Context, out io.Writer) error {

@@ -11,6 +11,9 @@ import (
 // for this operation. It is distinct from a write error on the correct card.
 var ErrSourceChanged = errors.New("source card changed or is unavailable")
 
+// ErrInvalidSource distinguishes an existing non-directory from a missing path.
+var ErrInvalidSource = errors.New("invalid source card")
+
 // Source identifies a card between phases without holding a mount open while
 // the app waits for input. Each I/O phase opens and closes its own pinned root.
 type Source struct {
@@ -30,7 +33,7 @@ func IdentifySource(path string) (*Source, error) {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("source is not a directory: %s", path)
+		return nil, fmt.Errorf("%w: source is not a directory: %s", ErrInvalidSource, path)
 	}
 	return &Source{path: path, info: info}, nil
 }
@@ -41,7 +44,10 @@ func (s *Source) Path() string { return s.path }
 // not a pin; use Open for the actual reads, writes and rename.
 func (s *Source) Check() error {
 	info, err := os.Stat(s.path)
-	if err != nil || !os.SameFile(s.info, info) {
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrSourceChanged, s.path, err)
+	}
+	if !os.SameFile(s.info, info) {
 		return fmt.Errorf("%w: %s", ErrSourceChanged, s.path)
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wdphoto/cardBot/analyze"
+	"github.com/wdphoto/cardBot/cardcopy"
 	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/detect"
 	"github.com/wdphoto/cardBot/fsutil"
@@ -450,6 +451,13 @@ func (a *App) cancelCard() {
 }
 
 func (a *App) handleCopyCmd(card *detect.Card, mode string) {
+	selection, err := cardcopy.ResolveSelection(mode, time.Now())
+	if err != nil {
+		a.ui.Printf("\n%s Error: %v\n", a.TsPrefix(), err)
+		a.printPrompt()
+		return
+	}
+	mode = string(selection.Mode())
 	a.mu.Lock()
 	phase := a.phase
 	invalid := a.cardInvalid
@@ -458,7 +466,7 @@ func (a *App) handleCopyCmd(card *detect.Card, mode string) {
 	analyzeResult := a.lastResult
 	a.mu.Unlock()
 
-	if ok, reason := canCopy(mode, phase, invalid, copiedAll, copiedMode, analyzeResult); !ok {
+	if ok, reason := canCopy(selection, phase, invalid, copiedAll, copiedMode, analyzeResult); !ok {
 		a.ui.Printf("\n%s %s\n", a.TsPrefix(), reason)
 		a.printPrompt()
 		return
@@ -499,7 +507,7 @@ func (a *App) handleCopyCmd(card *detect.Card, mode string) {
 	a.copyWG.Add(1)
 	go func() {
 		defer a.copyWG.Done()
-		a.copyFiltered(ctx, cancel, card, mode, destBase, analyzeResult, copyID)
+		a.copyFiltered(ctx, cancel, card, selection, destBase, analyzeResult, copyID)
 	}()
 }
 

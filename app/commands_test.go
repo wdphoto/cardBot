@@ -141,6 +141,58 @@ func TestCopyFiltered_ReportsActualStatusWriteFailureWithoutProbe(t *testing.T) 
 	}
 }
 
+func TestLegacyDryRunShowsConcreteDestinationAndSkip(t *testing.T) {
+	a, _, card := newLifecycleApp(t, cardcopy.Run)
+	at := time.Date(2025, 3, 2, 10, 0, 0, 0, time.Local)
+	source := filepath.Join(card.Path, "DCIM", "A.NEF")
+	if err := os.WriteFile(source, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(source, at, at); err != nil {
+		t.Fatal(err)
+	}
+	base, err := filepath.EvalSymlinks(a.cfg.Destination.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(base, "2025-03-02", "A.NEF")
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	output := captureAppOutput(t, a, func() {
+		a.handleCopyCmd(card, "all")
+		out := waitOutcome(t, a)
+		a.copyWG.Wait()
+		a.handleCopyDone(out)
+	})
+	for _, want := range []string{source, dest, "skip-size-match", "0 files,", "1 files,", "would be skipped", "size verification"} {
+		if !strings.Contains(output, want) {
+			t.Fatalf("missing %q in preview:\n%s", want, output)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(card.Path, ".cardbot")); !os.IsNotExist(err) {
+		t.Fatalf("dry-run saved history: %v", err)
+	}
+}
+
+func TestUnknownSelectionNeverStartsCopy(t *testing.T) {
+	calls := 0
+	a, _, card := newLifecycleApp(t, func(context.Context, cardcopy.Options, cardcopy.ProgressFunc) (*cardcopy.Result, error) {
+		calls++
+		return &cardcopy.Result{}, nil
+	})
+	out := captureAppOutput(t, a, func() {
+		a.handleCopyCmd(card, "unknown-selection")
+		a.copyWG.Wait()
+	})
+	if calls != 0 || a.copyID != 0 || !strings.Contains(out, "selection") {
+		t.Fatalf("unknown selection entered copy: calls=%d id=%d output=%q", calls, a.copyID, out)
+	}
+}
+
 func TestIncompleteInventoryLeavesModeRetryable(t *testing.T) {
 	for _, dryRun := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dryRun=%v", dryRun), func(t *testing.T) {

@@ -532,8 +532,8 @@ func TestPlanCopy_DetectsDuplicateDestinationPath(t *testing.T) {
 			"A.NEF":          filepath.Join("2026-03-08", "100NIKON"),
 		},
 	})
-	if err == nil {
-		t.Fatal("PlanCopy() error = nil, want duplicate destination error")
+	if !errors.Is(err, ErrDestinationConflict) {
+		t.Fatalf("PlanCopy() error = %v, want destination conflict", err)
 	}
 	if !strings.Contains(err.Error(), "duplicate destination path") {
 		t.Fatalf("PlanCopy() error = %q, want duplicate destination path", err)

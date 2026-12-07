@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	"github.com/wdphoto/cardBot/detect"
 	"github.com/wdphoto/cardBot/term"
 )
 
@@ -21,8 +22,9 @@ type commandStreams struct {
 }
 
 type rootRuntime struct {
-	detect func(io.Reader, io.Writer, io.Writer) term.Capabilities
-	start  func(context.Context, BuildInfo, *viper.Viper, *pflag.FlagSet, interactiveOptions, commandStreams) int
+	listCards func(context.Context) ([]*detect.Card, error)
+	detect    func(io.Reader, io.Writer, io.Writer) term.Capabilities
+	start     func(context.Context, BuildInfo, *viper.Viper, *pflag.FlagSet, interactiveOptions, commandStreams) int
 }
 
 func (r rootRuntime) streams(cmd *cobra.Command) commandStreams {
@@ -55,7 +57,7 @@ func sessionAllowed(cmd *cobra.Command, opts interactiveOptions, caps term.Capab
 	if caps.Stdin && caps.Stderr && !opts.NoInput && (!inCI() || opts.Interactive) {
 		return true, nil
 	}
-	if opts.Interactive || opts.Setup || opts.DryRun || opts.TargetPath != "" || opts.Verbose || cmd.Flags().Changed("dest") {
+	if opts.Interactive || opts.Setup || opts.DryRun || opts.TargetPath != "" || opts.Verbose || ingestFlagsChanged(cmd.Flags()) {
 		return false, invocationError(cmd, fmt.Errorf("interactive card sessions require terminal stdin and stderr (and no --no-input); run in a terminal or use an explicit non-interactive command"))
 	}
 	// With no operation requested, automation gets help, not a watcher.

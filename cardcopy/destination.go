@@ -1,10 +1,12 @@
 package cardcopy
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // destinationLocation remembers the identity of the nearest existing directory
@@ -23,7 +25,7 @@ func (d destinationLocation) checkOutsideCard() error {
 	path, info := d.ancestorPath, d.ancestorInfo
 	for {
 		if os.SameFile(info, d.sourceInfo) {
-			return fmt.Errorf("destination %s is inside source card", d.basePath)
+			return fmt.Errorf("%w: destination %s is inside source card", ErrDestinationConflict, d.basePath)
 		}
 		parent := filepath.Dir(path)
 		if parent == path {
@@ -38,17 +40,32 @@ func (d destinationLocation) checkOutsideCard() error {
 	}
 }
 
+// A non-directory path component or symlink loop is a failed destination
+// precondition, not an unclassified I/O failure. Retain the underlying cause.
+func destinationPathError(err error) error {
+	if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP) {
+		return fmt.Errorf("%w: %w", ErrDestinationConflict, err)
+	}
+	return err
+}
+
 // planDestination returns a read handle only if the base already exists.
 // A nil handle with no error means the planner has an ancestor to reopen,
 // but nothing at the destination to classify as a skip or conflict yet.
 func planDestination(base string, sourceInfo os.FileInfo) (destinationLocation, *os.Root, error) {
 	for path := base; ; path = filepath.Dir(path) {
 		root, err := os.OpenRoot(path)
-		if os.IsNotExist(err) && filepath.Dir(path) != path {
-			continue
-		}
 		if err != nil {
-			return destinationLocation{}, nil, fmt.Errorf("opening destination: %w", err)
+			// OpenRoot can report a non-directory as an untyped error. An
+			// existing non-directory (including a dangling symlink) is not
+			// an absent base we may plan to create.
+			if info, statErr := os.Lstat(path); statErr == nil && !info.IsDir() {
+				return destinationLocation{}, nil, fmt.Errorf("%w: destination component is not a directory: %s: %w", ErrDestinationConflict, path, err)
+			}
+			if os.IsNotExist(err) && filepath.Dir(path) != path {
+				continue
+			}
+			return destinationLocation{}, nil, fmt.Errorf("opening destination: %w", destinationPathError(err))
 		}
 		info, err := root.Stat(".")
 		if err != nil {
@@ -79,7 +96,7 @@ func (d destinationLocation) open() (*os.Root, error) {
 	info, err := root.Stat(".")
 	if err != nil || !os.SameFile(d.ancestorInfo, info) {
 		root.Close()
-		return nil, fmt.Errorf("destination directory changed after planning: %s", d.ancestorPath)
+		return nil, fmt.Errorf("%w: destination directory changed after planning: %s", ErrDestinationConflict, d.ancestorPath)
 	}
 	if err := d.checkOutsideCard(); err != nil {
 		root.Close()
@@ -91,7 +108,7 @@ func (d destinationLocation) open() (*os.Root, error) {
 	rel, err := filepath.Rel(d.ancestorPath, d.basePath)
 	if err != nil || !filepath.IsLocal(rel) {
 		root.Close()
-		return nil, fmt.Errorf("invalid planned destination: %s", d.basePath)
+		return nil, fmt.Errorf("%w: invalid planned destination: %s", ErrDestinationConflict, d.basePath)
 	}
 	// Open one component at a time, verifying its identity before making any
 	// changes beneath it. An initially absent destination must not become a
@@ -116,10 +133,10 @@ func openDestinationChild(parent *os.Root, name string, sourceInfo os.FileInfo) 
 		return nil, fmt.Errorf("inspecting destination directory: %w", err)
 	}
 	if !before.IsDir() {
-		return nil, fmt.Errorf("destination component is not a directory: %s", name)
+		return nil, fmt.Errorf("%w: destination component is not a directory: %s", ErrDestinationConflict, name)
 	}
 	if os.SameFile(sourceInfo, before) {
-		return nil, fmt.Errorf("destination component %s is the source card", name)
+		return nil, fmt.Errorf("%w: destination component %s is the source card", ErrDestinationConflict, name)
 	}
 	next, err := parent.OpenRoot(name)
 	if err != nil {
@@ -128,7 +145,7 @@ func openDestinationChild(parent *os.Root, name string, sourceInfo os.FileInfo) 
 	after, err := next.Stat(".")
 	if err != nil || !os.SameFile(before, after) {
 		next.Close()
-		return nil, fmt.Errorf("destination directory changed while opening: %s", name)
+		return nil, fmt.Errorf("%w: destination directory changed while opening: %s", ErrDestinationConflict, name)
 	}
 	return next, nil
 }

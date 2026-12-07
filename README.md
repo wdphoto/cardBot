@@ -69,13 +69,25 @@ Release tags must be stable `vMAJOR.MINOR.PATCH`, match `VERSION` without `-dev`
 
 ## Usage
 
-Start cardBot:
+Start the familiar interactive card reader:
 
 ```bash
 cardbot
 ```
 
-For local analysis and copy previews (no media copies or `.cardbot` writes):
+Or run a finite command and return immediately, without launching the reader:
+
+```bash
+cardbot version --json
+cardbot config show
+cardbot card list
+cardbot card inspect "/Volumes/Your Card" --json
+cardbot card copy "/Volumes/Your Card" --preview --select photos --dest ~/Pictures/Job
+```
+
+The finite card commands are read-only; `card copy` requires `--preview` (or `-n`) until one-shot execution is implemented. `config setup --dest ~/Pictures/Job --naming timestamp --yes` explicitly saves settings and exits without starting the watcher. See the [finite CLI reference](docs/cli-reference.md) for settings precedence, JSON schemas, exit codes and preview actions.
+
+For the legacy interactive analysis and copy-preview session (no media copies or `.cardbot` writes):
 
 ```bash
 cardbot --dry-run "/Volumes/Your Card"
@@ -138,7 +150,7 @@ Resetting removes the saved settings file (not the login job). Confirm that deli
 | **0.0.8** | Card copy operations | Complete |
 | **0.0.10** | Release/copy correctness pass | Complete |
 | **0.0.11** | Ingest safety fixes and release hardening | Published alpha |
-| **0.0.12** | CLI foundations and continued alpha development | In development (unreleased) |
+| **0.0.12** | CLI foundations, local queries and copy previews | In development (unreleased) |
 | **0.1.0** | First public release target | Planned |
 | **Later** | Copyright check and injection | Planned |
 

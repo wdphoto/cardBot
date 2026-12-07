@@ -15,12 +15,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wdphoto/cardBot/config"
 	"github.com/wdphoto/cardBot/fsutil"
 )
 
 // ErrDestinationConflict is returned when a planned destination already exists
 // but cannot be safely treated as the same file.
 var ErrDestinationConflict = errors.New("destination conflict")
+
+var ErrInvalidCopyOptions = errors.New("invalid copy options")
 
 // ProgressFunc is called periodically during the copy with current stats.
 type ProgressFunc func(stats Progress)
@@ -32,10 +35,11 @@ type Progress struct {
 	BytesDone     int64 // Completed files, including accepted skips.
 	BytesInFlight int64 // Read from the current file; not yet published.
 	BytesTotal    int64
-	CurrentFile   string  // relative destination path being copied
-	SourceFile    string  // relative source path (for dry-run rename preview)
-	SmoothedBPS   float64 // EMA-smoothed progress in bytes per second; starts at zero
-	ETASeconds    float64 // estimated seconds remaining (-1 if not yet available)
+	CurrentFile   string       // relative destination path being copied
+	SourceFile    string       // relative source path (for dry-run rename preview)
+	Preview       *PlannedFile // exact planned file, only during dry-run; a callback-owned copy
+	SmoothedBPS   float64      // EMA-smoothed progress in bytes per second; starts at zero
+	ETASeconds    float64      // estimated seconds remaining (-1 if not yet available)
 }
 
 // Result holds the final outcome of a copy operation.
@@ -141,6 +145,21 @@ func PlanCopy(ctx context.Context, opts Options) (*Plan, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if opts.NamingMode == "" {
+		opts.NamingMode = config.NamingOriginal
+	}
+	if opts.VerifyMode == "" {
+		opts.VerifyMode = config.VerifySize
+	}
+	naming, ok := config.ParseNamingMode(opts.NamingMode)
+	if !ok {
+		return nil, fmt.Errorf("%w: unsupported naming mode %q", ErrInvalidCopyOptions, opts.NamingMode)
+	}
+	verify, ok := config.ParseVerifyMode(opts.VerifyMode)
+	if !ok {
+		return nil, fmt.Errorf("%w: unsupported verify mode %q", ErrInvalidCopyOptions, opts.VerifyMode)
+	}
+	opts.NamingMode, opts.VerifyMode = naming, verify
 	cardPath, destBase, err := normalizeCopyRoots(opts.CardPath, opts.DestBase)
 	if err != nil {
 		return nil, err
@@ -321,7 +340,7 @@ func PlanCopy(ctx context.Context, opts Options) (*Plan, error) {
 			return nil, err
 		}
 		if other, ok := seenDest[destPath]; ok {
-			return nil, fmt.Errorf("duplicate destination path %s for %s and %s", destPath, other, f.relPath)
+			return nil, fmt.Errorf("%w: duplicate destination path %s for %s and %s", ErrDestinationConflict, destPath, other, f.relPath)
 		}
 		seenDest[destPath] = f.relPath
 
@@ -389,6 +408,10 @@ func execute(ctx context.Context, plan *Plan, onProgress ProgressFunc, now func(
 		// Report all mappings via progress callback for dry-run preview.
 		if onProgress != nil {
 			for i, f := range plan.Files {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				preview := f
 				onProgress(Progress{
 					FilesDone:   i,
 					FilesTotal:  len(plan.Files),
@@ -396,6 +419,7 @@ func execute(ctx context.Context, plan *Plan, onProgress ProgressFunc, now func(
 					BytesTotal:  plan.TotalBytes,
 					CurrentFile: f.DestRelPath,
 					SourceFile:  f.SourceRelPath,
+					Preview:     &preview,
 				})
 			}
 		}
@@ -553,7 +577,7 @@ func normalizeCopyRoots(cardPath, destBase string) (string, string, error) {
 	}
 
 	if isSameOrWithin(cardRoot, destRoot) {
-		return "", "", fmt.Errorf("destination %s is inside source card %s", destRoot, cardRoot)
+		return "", "", fmt.Errorf("%w: destination %s is inside source card %s", ErrDestinationConflict, destRoot, cardRoot)
 	}
 	return cardRoot, destRoot, nil
 }
@@ -597,7 +621,7 @@ func isSameOrWithin(parent, child string) bool {
 func safeDestPath(destBase, date, relPath string) (string, error) {
 	destPath := filepath.Clean(filepath.Join(destBase, date, relPath))
 	if !isSameOrWithin(destBase, destPath) {
-		return "", fmt.Errorf("refusing to write outside destination: %s", destPath)
+		return "", fmt.Errorf("%w: refusing to write outside destination: %s", ErrDestinationConflict, destPath)
 	}
 	return destPath, nil
 }
@@ -620,7 +644,7 @@ func partialResult(files, skipped int, bytes, bytesSkipped int64, start time.Tim
 func destinationRelative(root *os.Root, path string) (string, error) {
 	rel, err := filepath.Rel(root.Name(), path)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("refusing to access outside destination: %s", path)
+		return "", fmt.Errorf("%w: refusing to access outside destination: %s", ErrDestinationConflict, path)
 	}
 	return rel, nil
 }
@@ -641,7 +665,7 @@ func classifyDestination(ctx context.Context, sourceRoot, root *os.Root, f Plann
 		if os.IsNotExist(err) {
 			return ActionCopy, nil
 		}
-		return "", fmt.Errorf("inspecting destination %s: %w", f.DestPath, err)
+		return "", fmt.Errorf("inspecting destination %s: %w", f.DestPath, destinationPathError(err))
 	}
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("%w: %s is not a regular file", ErrDestinationConflict, f.DestPath)
@@ -676,7 +700,7 @@ func classifyDestination(ctx context.Context, sourceRoot, root *os.Root, f Plann
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fmt.Errorf("%w: %s differs from source: %v", ErrDestinationConflict, f.DestPath, err)
+		return "", fmt.Errorf("%w: could not verify %s against source: %w", ErrDestinationConflict, f.DestPath, err)
 	}
 	return ActionSkipIdentical, nil
 }

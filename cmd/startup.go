@@ -111,7 +111,7 @@ func runInteractiveWith(ctx context.Context, info BuildInfo, v *viper.Viper, fla
 		return 1
 	}
 	// Effective one-run overrides must never be persisted by version stamping.
-	applyConfigOverrides(cfg, v, flags)
+	saved.warnings = append(saved.warnings, applyConfigOverrides(cfg, v, flags)...)
 	cfg.Output.Color = ui.ColorEnabled()
 	if opts.Offline || opts.DryRun {
 		cfg.Advanced.CheckUpdates = false

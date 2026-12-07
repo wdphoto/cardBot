@@ -3,6 +3,8 @@
 package detect
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,27 +25,16 @@ func buildCard(path, name string) *Card {
 // Pass lookups per call so tests cannot replace a function used by another
 // card's background enrichment.
 func buildCardWithHardware(path, name string, quick func(string) *HardwareInfo, full func(string) (*HardwareInfo, error)) *Card {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(path, &stat); err != nil {
-		return nil
-	}
-
-	total := int64(stat.Blocks) * int64(stat.Bsize)
-	free := int64(stat.Bavail) * int64(stat.Bsize)
-	used := total - free
-
 	source, err := fsutil.IdentifySource(path)
 	if err != nil {
 		return nil
 	}
-	card := &Card{
-		Source:     source,
-		Path:       path,
-		Name:       name,
-		TotalBytes: total,
-		UsedBytes:  used,
-		Brand:      detectBrand(path),
+	card, err := describeCard(source, name)
+	if err != nil {
+		return nil
 	}
+	// Preserve the legacy caller's path spelling for events and handoffs.
+	card.Path = path
 
 	// Pre-populate device ID synchronously (single diskutil/sysfs call)
 	// so it's available immediately for the detection message.
@@ -57,6 +48,57 @@ func buildCardWithHardware(path, name string, quick func(string) *HardwareInfo, 
 	}()
 
 	return card
+}
+
+// describeCard is the filesystem-only observation shared with finite queries.
+// Hardware enrichment is deliberately owned by the watcher path above.
+func describeCard(source *fsutil.Source, name string) (*Card, error) {
+	path := source.Path()
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		if changed := source.Check(); changed != nil {
+			return nil, changed
+		}
+		return nil, fmt.Errorf("reading card storage: %w", err)
+	}
+	total := int64(stat.Blocks) * int64(stat.Bsize)
+	free := int64(stat.Bavail) * int64(stat.Bsize)
+	card := &Card{Source: source, Path: path, Name: name, TotalBytes: total, UsedBytes: total - free, Brand: detectBrand(path)}
+	if err := source.Check(); err != nil {
+		return nil, err
+	}
+	return card, nil
+}
+
+// ObserveSource provides a bounded caller-owned observation of the acquired
+// card. Validate DCIM through the pinned root, without starting a detector.
+func ObserveSource(ctx context.Context, source *fsutil.Source) (*Card, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, err := source.Open()
+	if err != nil {
+		return nil, err
+	}
+	info, err := root.Lstat("DCIM")
+	root.Close()
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("%w: no DCIM directory at %s", fsutil.ErrInvalidSource, source.Path())
+	}
+	if err != nil {
+		return nil, fmt.Errorf("inspecting DCIM: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%w: DCIM is not a directory at %s", fsutil.ErrInvalidSource, source.Path())
+	}
+	card, err := describeCard(source, filepath.Base(source.Path()))
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return card, nil
 }
 
 // detectBrand identifies camera brand from DCIM subfolder naming patterns.
@@ -134,9 +176,14 @@ func containsNDModel(s string) bool {
 	return false
 }
 
-// isMemoryCard reports whether the given mount path contains a DCIM directory.
-func isMemoryCard(path string) bool {
-	dcim := filepath.Join(path, "DCIM")
-	info, err := os.Stat(dcim)
-	return err == nil && info.IsDir()
+// probeMemoryCard reports whether a candidate contains a DCIM directory.
+func probeMemoryCard(path string) (bool, error) {
+	info, err := os.Stat(filepath.Join(path, "DCIM"))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return info.IsDir(), nil
 }
